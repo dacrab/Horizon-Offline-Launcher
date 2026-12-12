@@ -745,7 +745,7 @@ fn the_game_plays_only_as_an_account_that_owns_it() {
 }
 
 #[test]
-fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
+fn files_from_launchers_with_offline_names_load_them_as_offline_accounts() {
     let dir = std::env::temp_dir().join(format!("horizon-old-offline-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("skins")).unwrap();
@@ -764,24 +764,120 @@ fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
     let mut accounts = Accounts::load_from(&path);
     assert_eq!(accounts.accounts, vec![notch()]);
     assert!(accounts.selected().is_none());
-    // The account plays, and the save drops the names, their looks and their files.
-    let (_, ep) = mock(|_| {});
-    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
-    assert_eq!(pass.session.unwrap().0.uuid, UUID);
+    // The plain name list reads as an offline account, and it is the one that plays.
+    assert_eq!(accounts.offline, vec![OfflineAccount::new("Builder_1")]);
+    assert_eq!(
+        accounts.player(),
+        Some(Who::Offline(OfflineAccount::new("Builder_1")))
+    );
+    // It plays offline with no network at all, and the save keeps it (the `looks` key of the
+    // old file is dropped, its skin files are left alone).
+    let pass = launch_for_game(&offline(), Some("test-client"), &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
+    assert_eq!(pass.offline_player.as_deref(), Some("Builder_1"));
     accounts.save_to(&path).unwrap();
     let saved: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(
-        saved,
-        serde_json::json!({ "accounts": accounts.accounts, "selected": UUID })
+        saved["offline"],
+        serde_json::json!([{ "name": "Builder_1" }])
     );
-    assert!(!dir.join("skins").exists());
+    assert_eq!(saved["offline_selected"], "Builder_1");
+    assert!(saved.get("looks").is_none(), "{saved}");
+    assert!(dir.join("skins/builder_1.png").exists());
     // The developer option of 0.2.58 reads as nothing and is not written back.
     let settings = crate::backend::Settings::parse(r#"{"dev_offline": true, "keep_versions": 3}"#);
     let saved = serde_json::to_value(&settings).unwrap();
     assert!(saved.get("dev_offline").is_none(), "{saved}");
     assert_eq!(saved["keep_versions"], 3);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn offline_accounts_validate_select_and_remove() {
+    // Vanilla's vectors (horizon-protocol crypto): MD5("OfflinePlayer:" + name), version 3.
+    assert_eq!(
+        offline_uuid_hex("Notch"),
+        "b50ad385829d3141a2167e7d7539ba7f"
+    );
+    assert_eq!(
+        OfflineAccount::new("Notch").uuid(),
+        "b50ad385829d3141a2167e7d7539ba7f"
+    );
+    for name in ["", "has space", "ThisNameIsTooLong17", "été"] {
+        assert!(!valid_offline_name(name), "{name:?}");
+    }
+    for name in ["A", "Builder_1", "xX-._xX"] {
+        assert!(valid_offline_name(name), "{name:?}");
+    }
+
+    let store = MemoryStore::default();
+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
+    // A signed-in account's name is not an offline name, and a name is kept once.
+    assert!(accounts
+        .add_offline("notch")
+        .unwrap_err()
+        .contains("Microsoft"));
+    let added = accounts.add_offline("Builder_1").unwrap();
+    assert_eq!(added.uuid(), offline_uuid_hex("Builder_1"));
+    // The new offline account plays; the Microsoft selection is remembered.
+    assert_eq!(accounts.player(), Some(Who::Offline(added.clone())));
+    assert_eq!(accounts.selected.as_deref(), Some(UUID));
+    assert!(accounts
+        .add_offline("builder_1")
+        .unwrap_err()
+        .contains("already"));
+    assert!(accounts
+        .add_offline("two words")
+        .unwrap_err()
+        .contains("16 characters"));
+
+    // Selecting the Microsoft account by name plays as it again; the offline selection goes.
+    assert_eq!(accounts.select("NOTCH"), Ok(Who::Microsoft(notch())));
+    assert!(accounts.offline_selected.is_none());
+    // Selecting by offline UUID (dashed or not) plays offline.
+    let dashed = "b50ad385-829d-3141-a216-7e7d7539ba7f";
+    let _ = accounts.add_offline("Notch2");
+    assert_eq!(
+        accounts.select(&offline_uuid_hex("Notch2")),
+        Ok(Who::Offline(OfflineAccount::new("Notch2")))
+    );
+    assert_eq!(accounts.find_offline(dashed).map(|a| a.name.as_str()), None);
+    assert!(accounts.select("Nobody").is_err());
+
+    // Removing the account that plays leaves the Microsoft one playing; an owning account is
+    // still an owner, an offline account alone never is.
+    accounts.remove_offline("notch2").unwrap();
+    assert_eq!(accounts.player(), Some(Who::Microsoft(notch())));
+    assert!(accounts.can_play(&store));
+    assert!(accounts.remove_offline("Notch2").is_err());
+    let mut alone = Accounts::default();
+    alone.add_offline("Solo").unwrap();
+    assert!(!alone.has_owner(&store) && alone.can_play(&store));
+}
+
+#[test]
+fn an_offline_selection_plays_with_no_network_and_no_owner() {
+    let store = MemoryStore::default();
+    let mut accounts = Accounts::default();
+    accounts.add_offline("Builder_1").unwrap();
+    // Nothing listens: the Microsoft chain would fail, the offline pass never asks.
+    let pass = launch_for_game(&offline(), None, &store, &mut accounts).unwrap();
+    assert!(pass.session.is_none() && pass.owner.is_none());
+    assert_eq!(pass.offline_player.as_deref(), Some("Builder_1"));
+    assert!(pass.offline.as_deref().unwrap().contains("offline account"));
+    // One launch as the offline account, while another account is selected to play.
+    let mut other = signed_in(&store, &secrets("mc-token", true));
+    other.add_offline("Builder_1").unwrap();
+    other.select(UUID).unwrap();
+    other.offline_selected = None;
+    let pass = launch_as(&offline(), None, &store, &mut other, "Builder_1").unwrap();
+    assert_eq!(pass.offline_player.as_deref(), Some("Builder_1"));
+    // The saved selection did not move.
+    assert!(other.offline_selected.is_none());
+    assert_eq!(other.selected.as_deref(), Some(UUID));
+    // An unknown name is still refused, as a Microsoft name that doesn't own is.
+    assert!(launch_as(&offline(), None, &store, &mut other, "Nobody").is_err());
 }
 
 #[test]

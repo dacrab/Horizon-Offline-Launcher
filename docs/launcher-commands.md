@@ -91,7 +91,7 @@ MCP: `prepare`.
 
 ## `horizon-launcher play`
 
-Start the client (needs a signed-in Microsoft account that owns Minecraft: Java Edition).
+Start the client (as the selected Microsoft account that owns Minecraft: Java Edition, or as the selected offline account).
 
     horizon-launcher play
 
@@ -103,7 +103,7 @@ Start the client (needs a signed-in Microsoft account that owns Minecraft: Java 
 - `--join`: Join a friend's world with its invite code
 - `--server`: Join this server at once: an address, or a server of the list by name or position
 - `--arg`: An extra argument for the game, passed through as-is (repeatable), for example --server-thread
-- `--account`: Play this launch as this signed-in account (its name or UUID), without changing the one `account select` picked: several games can play as several accounts at once
+- `--account`: Play this launch as this account (a signed-in Microsoft account by name or UUID, or an offline account by name or offline UUID), without changing the one `account select` picked: several games can play as several accounts at once
 
 MCP: `play` (its `arg` needs `confirm: true`), then the `game_*` tools.
 
@@ -220,7 +220,7 @@ MCP: none: the game's own session handoff.
 
 ## `horizon-launcher account sign-out`
 
-Sign out: the account's tokens leave the keychain (and the secrets file, where it kept them).
+Sign out: the account's tokens leave the keychain (and the secrets file, where it kept them); an offline account is simply removed.
 
     horizon-launcher account sign-out <WHO>
 
@@ -228,9 +228,29 @@ Sign out: the account's tokens leave the keychain (and the secrets file, where i
 
 MCP: `account_sign_out`, needs `confirm: true`.
 
+## `horizon-launcher account add-offline`
+
+Add an offline account: a name only, no sign-in. It plays single-player and on offline-mode servers as that name, and becomes the account that plays.
+
+    horizon-launcher account add-offline <NAME>
+
+- `NAME`: The player name (1 to 16 characters, no spaces)
+
+MCP: `account_add_offline`.
+
+## `horizon-launcher account remove`
+
+Remove an offline account.
+
+    horizon-launcher account remove <WHO>
+
+- `WHO`
+
+MCP: `account_remove`.
+
 ## `horizon-launcher account select`
 
-Play as this account.
+Play as this account (a signed-in Microsoft account, or an offline one).
 
     horizon-launcher account select <WHO>
 

@@ -127,10 +127,15 @@ impl Launcher {
         let steps = self.preparing.then(|| self.steps(&version, left));
 
         // Not prepared: an owner can have Horizon download Minecraft from Mojang; without an
-        // owner there is nothing to play, so signing in comes first.
-        let first = (!prepared && !self.preparing)
-            .then_some(self.owner)
-            .flatten();
+        // owner signing in comes first — unless an offline account plays, which prepares from
+        // the player's own install like the generic Prepare button does.
+        let first = if self.accounts.selected_offline().is_some() && self.owner != Some(true) {
+            None
+        } else {
+            (!prepared && !self.preparing)
+                .then_some(self.owner)
+                .flatten()
+        };
         // No launcher folder with Minecraft on this computer: an owner needs none.
         let no_install = self.settings.minecraft_dir.is_none();
         let resources_value = match first {
@@ -281,7 +286,30 @@ impl Launcher {
         // account that owns the game (Play needs one), or offline. The glass look's top bar has
         // Sign in with Microsoft and says Offline itself.
         if !t.glass {
-            if self.owner == Some(false) {
+            if let Some(offline) = self.accounts.selected_offline() {
+                rows = rows.child(index_row(
+                    5,
+                    tr("Playing offline"),
+                    Some(
+                        div()
+                            .child(trf(
+                                "{name} plays single-player and on offline-mode servers. Online \
+                                 servers need a Microsoft account.",
+                                &[("name", &offline.name)],
+                            ))
+                            .into_any_element(),
+                    ),
+                    Some(
+                        button("accounts", "Accounts…", Kind::Ghost, &t)
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.go(Page::Settings);
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                    ),
+                    &t,
+                ));
+            } else if self.owner == Some(false) {
                 rows = rows.child(index_row(
                     5,
                     tr("Microsoft account"),

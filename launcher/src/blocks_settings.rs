@@ -625,6 +625,26 @@ impl Launcher {
             action,
             &t,
         ));
+        n += 1;
+        let offline_detail = match &self.offline_error {
+            Some(e) => div()
+                .text_color(t.danger)
+                .child(e.clone())
+                .into_any_element(),
+            None => div()
+                .child(tr(
+                    "A name only, no sign-in: it plays single-player and on offline-mode \
+                     servers.",
+                ))
+                .into_any_element(),
+        };
+        rows = rows.child(index_row(
+            n,
+            tr("Offline account"),
+            Some(offline_detail),
+            Some(self.offline_add_form(cx).into_any_element()),
+            &t,
+        ));
         (rows, n)
     }
 
@@ -636,23 +656,11 @@ impl Launcher {
         let mut n = 0;
         let selected = self.accounts.selected.clone();
         for (i, a) in self.accounts.accounts.clone().into_iter().enumerate() {
-            let plays = selected.as_ref() == Some(&a.uuid);
+            let plays =
+                selected.as_ref() == Some(&a.uuid) && self.accounts.selected_offline().is_none();
             let uuid = a.uuid.clone();
             let mut actions = div().flex().gap(px(4.));
-            if plays {
-                actions = actions.child(
-                    button(format!("offline-{i}"), "Play offline", Kind::Ghost, &t).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| {
-                            let mut accounts = Accounts::load();
-                            accounts.selected = None;
-                            if accounts.save().is_ok() {
-                                this.accounts = accounts;
-                            }
-                            cx.notify();
-                        }),
-                    ),
-                );
-            } else {
+            if !plays {
                 let uuid = uuid.clone();
                 actions = actions.child(
                     button(format!("select-{i}"), "Play as", Kind::Secondary, &t).on_click(
@@ -752,7 +760,169 @@ impl Launcher {
                 &t,
             ));
         }
+        // The offline accounts: a name only, played as themselves, removed without a sign-in
+        // to undo.
+        for (i, a) in self.accounts.offline.clone().into_iter().enumerate() {
+            let plays = self
+                .accounts
+                .selected_offline()
+                .is_some_and(|o| o.name == a.name);
+            let name = a.name.clone();
+            let mut actions = div().flex().gap(px(4.));
+            if !plays {
+                let name = name.clone();
+                actions = actions.child(
+                    button(format!("play-offline-{i}"), "Play as", Kind::Secondary, &t).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.play_offline_account(&name);
+                            cx.notify();
+                        }),
+                    ),
+                );
+            }
+            let remove_name = name.clone();
+            actions = actions.child(
+                button(format!("remove-offline-{i}"), "Remove", Kind::Ghost, &t).on_click(
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.remove_offline_account(&remove_name);
+                        cx.notify();
+                    }),
+                ),
+            );
+            n += 1;
+            rows = rows.child(account_row(
+                Some(
+                    self.profile_heads
+                        .draw(Some(&a.uuid()), 32., self.scale, &t),
+                ),
+                a.name.clone(),
+                Some(
+                    div()
+                        .child(tr(if plays {
+                            "Offline account · plays"
+                        } else {
+                            "Offline account"
+                        }))
+                        .child(div().child(tr(
+                            "Single-player and offline-mode servers. Online servers need a \
+                                 Microsoft account.",
+                        )))
+                        .into_any_element(),
+                ),
+                actions,
+                &t,
+            ));
+        }
         (rows, n)
+    }
+
+    /// Plays as the offline account `name` and saves it.
+    pub(crate) fn play_offline_account(&mut self, name: &str) {
+        let mut accounts = Accounts::load();
+        if accounts
+            .play_offline(name)
+            .and_then(|()| accounts.save())
+            .is_ok()
+        {
+            self.accounts = accounts;
+            self.offline_error = None;
+        }
+    }
+
+    /// Removes the offline account `name` and saves it.
+    pub(crate) fn remove_offline_account(&mut self, name: &str) {
+        let mut accounts = Accounts::load();
+        if accounts
+            .remove_offline(name)
+            .and_then(|a| accounts.save().map(|()| a))
+            .is_ok()
+        {
+            self.accounts = accounts;
+            self.offline_error = None;
+        }
+    }
+
+    /// Adds the offline account named in the field and plays as it; a refused name (too long,
+    /// already here, a signed-in account's name) is said under the field.
+    pub(crate) fn add_offline_account(&mut self) {
+        let name = self.offline_input.text().trim().to_owned();
+        let mut accounts = Accounts::load();
+        match accounts
+            .add_offline(&name)
+            .and_then(|a| accounts.save().map(|()| a))
+        {
+            Ok(_) => {
+                self.accounts = accounts;
+                self.offline_input.set(String::new());
+                self.offline_error = None;
+            }
+            Err(e) => self.offline_error = Some(e),
+        }
+    }
+
+    /// The add-an-offline-account form: the name field and its button.
+    pub(crate) fn offline_add_form(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme;
+        let focused = self.offline_focused;
+        let glass = glass_ui::flat();
+        let placeholder = tr("Player name");
+        let field = div()
+            .id("offline-name")
+            .track_focus(&self.offline_focus)
+            .child(crate::pad_nav::field(&self.offline_focus))
+            .flex()
+            .items_center()
+            .w(px(220.))
+            .h(px(30.))
+            .px(px(12.))
+            .overflow_hidden()
+            .border_2()
+            .border_color(if focused { t.accent } else { t.outline })
+            .bg(t.well)
+            .font_family(theme::MONO)
+            .text_size(px(12.))
+            .cursor_text()
+            .child(if glass {
+                line_edit::content_in_width(&self.offline_input, &t, focused, placeholder)
+            } else {
+                line_edit::content_with(
+                    &self.offline_input,
+                    &t,
+                    focused,
+                    false,
+                    false,
+                    placeholder.into(),
+                )
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                window.focus(&this.offline_focus, cx);
+                cx.notify();
+            }))
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                match line_edit::handle(&mut this.offline_input, ev, cx) {
+                    line_edit::Key::Pass => return,
+                    line_edit::Key::Escape => window.blur(cx),
+                    line_edit::Key::Enter => this.add_offline_account(),
+                    _ => {}
+                }
+                cx.stop_propagation();
+                cx.notify();
+            }));
+        let field = line_edit::mouse(field, cx, |this| &mut this.offline_input);
+        div()
+            .flex()
+            .flex_wrap()
+            .gap(px(8.))
+            .items_center()
+            .child(field)
+            .child(
+                button("add-offline", "Add offline account", Kind::Secondary, &t).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.add_offline_account();
+                        cx.notify();
+                    }),
+                ),
+            )
     }
 
     /// Adding a Microsoft account, or signing one in again: what the row is called, what is

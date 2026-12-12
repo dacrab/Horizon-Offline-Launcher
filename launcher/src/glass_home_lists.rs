@@ -400,8 +400,9 @@ impl Launcher {
             &t,
         );
         // Signed out, Join signs in first, as Play does; otherwise a dimmed Join says why.
-        let signed_out =
-            self.owner == Some(false) && !horizon_launcher::developer_offline::selected();
+        let signed_out = self.owner == Some(false)
+            && self.accounts.selected_offline().is_none()
+            && !horizon_launcher::developer_offline::selected();
         let join = if signed_out && !offline {
             join.tooltip(ui::tip(tr("Sign in to join")))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {

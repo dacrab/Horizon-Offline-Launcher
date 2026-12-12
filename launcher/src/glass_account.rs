@@ -12,7 +12,7 @@ impl Launcher {
     pub(super) fn glass_account(&mut self, cx: &mut Context<Self>) -> Div {
         let wide = self.window_width >= crate::glass_home::WIDE;
         // Signed out, "who plays" would only repeat the Microsoft card's call to sign in.
-        if self.accounts.selected().is_none() {
+        if self.accounts.player().is_none() {
             return div().child(self.glass_microsoft_card(cx).w_full());
         }
         let left = self.glass_who_plays();
@@ -37,11 +37,19 @@ impl Launcher {
     /// The player now.
     fn glass_who_plays(&self) -> Div {
         let t = self.theme;
-        let (uuid, name, status) = match self.accounts.selected() {
-            Some(a) => (
+        let (uuid, name, status) = match self.accounts.player() {
+            Some(account::Who::Microsoft(a)) => (
                 Some(a.uuid.clone()),
                 a.name.clone(),
                 (Tone::Live, tr("Microsoft account · online servers too")),
+            ),
+            Some(account::Who::Offline(a)) => (
+                Some(a.uuid()),
+                a.name.clone(),
+                (
+                    Tone::Off,
+                    tr("Offline account · single-player and offline-mode servers"),
+                ),
             ),
             None => (
                 None,
@@ -98,7 +106,7 @@ impl Launcher {
     /// The Microsoft card: the accounts signed in here, then adding one (the mockup's card).
     fn glass_microsoft_card(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let has_accounts = !self.accounts.accounts.is_empty();
+        let has_accounts = !self.accounts.accounts.is_empty() || !self.accounts.offline.is_empty();
         let (rows, _) = if has_accounts {
             ui::flat_rows(|| self.microsoft_rows(cx))
         } else {
@@ -201,5 +209,28 @@ impl Launcher {
                         )),
                 )
             })
+            .child(
+                div()
+                    .mt(px(20.))
+                    .child(
+                        ui::text(14., FontWeight::SEMIBOLD, ink::FULL).child(tr("Offline account")),
+                    )
+                    .child(
+                        ui::text(12., FontWeight::NORMAL, 0.5)
+                            .mt(px(4.))
+                            .line_height(px(18.))
+                            .child(tr(
+                                "A name only, no sign-in: it plays single-player and on \
+                                 offline-mode servers.",
+                            )),
+                    )
+                    .children(self.offline_error.clone().map(|e| {
+                        div()
+                            .mt(px(6.))
+                            .text_color(ui::color(horizon_theme::glass::DANGER))
+                            .child(e)
+                    }))
+                    .child(div().mt(px(10.)).child(self.offline_add_form(cx))),
+            )
     }
 }

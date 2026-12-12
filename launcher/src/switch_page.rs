@@ -5,15 +5,20 @@ use super::*;
 impl Launcher {
     /// The chip's two lines: the name that plays, and how.
     pub(super) fn who_plays(&self) -> (String, &'static str) {
-        match self.accounts.selected() {
-            Some(a) => (a.name.clone(), tr("Microsoft account")),
+        match self.accounts.player() {
+            Some(account::Who::Microsoft(a)) => (a.name.clone(), tr("Microsoft account")),
+            Some(account::Who::Offline(a)) => (a.name.clone(), tr("Offline account")),
             None => (String::new(), tr("Sign in with Microsoft")),
         }
     }
 
     pub(super) fn play_as(&mut self, uuid: &str) {
         let mut accounts = Accounts::load();
-        let done = accounts.play_as(uuid).and_then(|()| accounts.save());
+        let done = if accounts.find_offline(uuid).is_some() {
+            accounts.play_offline(uuid).and_then(|()| accounts.save())
+        } else {
+            accounts.play_as(uuid).and_then(|()| accounts.save())
+        };
         match done {
             Ok(()) => self.accounts = accounts,
             Err(e) => self.sign_in_state = Some(SignInState::Done(Err(e))),
@@ -23,11 +28,19 @@ impl Launcher {
 
     /// Everyone the player can play as (each account's UUID and name), with how each signs in.
     pub(super) fn players(&self) -> Vec<(String, String, &'static str)> {
-        self.accounts
+        let mut players: Vec<(String, String, &'static str)> = self
+            .accounts
             .accounts
             .iter()
             .map(|a| (a.uuid.clone(), a.name.clone(), tr("Microsoft")))
-            .collect()
+            .collect();
+        players.extend(
+            self.accounts
+                .offline
+                .iter()
+                .map(|a| (a.uuid(), a.name.clone(), tr("Offline"))),
+        );
+        players
     }
 
     /// The menu under the account chip, while open.
@@ -36,7 +49,7 @@ impl Launcher {
             return None;
         }
         let t = self.theme;
-        let now = self.accounts.selected().map(|a| a.uuid.clone());
+        let now = self.accounts.player().map(|w| w.uuid());
         let mut menu = div()
             .id("account-menu")
             .absolute()

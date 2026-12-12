@@ -1,5 +1,7 @@
-//! The owner gate from the outside: with no account that owns Minecraft: Java Edition in the
-//! launcher, neither `horizon-launcher play` nor the MCP server's play starts the game.
+//! The owner gate from the outside: with no account that owns Minecraft: Java Edition and no
+//! offline account selected, neither `horizon-launcher play` nor the MCP server's play starts
+//! the game. An offline account selected plays with its name alone (and still cannot download
+//! the game from Mojang).
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -43,9 +45,19 @@ fn text(out: &Output) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
 }
 
+/// A home with accounts but no owner and no offline account selected.
+fn ownerless(root: &Path) {
+    std::fs::write(
+        root.join("launcher/accounts.json"),
+        r#"{"accounts":[],"selected":null}"#,
+    )
+    .unwrap();
+}
+
 #[test]
 fn the_cli_refuses_to_play_without_an_owner() {
     let root = home("cli");
+    ownerless(&root);
     let out = launcher(&root, &["play"]).output().unwrap();
     let said = text(&out);
     assert!(!out.status.success(), "{said}");
@@ -54,7 +66,62 @@ fn the_cli_refuses_to_play_without_an_owner() {
     // Nothing of the game ran, and a refusal doesn't rewrite the accounts.
     assert!(!root.join("game/sessions").exists());
     let accounts = std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap();
-    assert!(accounts.contains("Builder_1"), "{accounts}");
+    assert!(!accounts.contains("Builder_1"), "{accounts}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_offline_account_plays_without_an_owner() {
+    // `home` keeps an older launcher's offline name selected: that name now plays.
+    let root = home("offline-cli");
+    let out = launcher(&root, &["play"]).output().unwrap();
+    let said = text(&out);
+    assert!(!said.contains(REFUSED), "{said}");
+    // Past the gate it stops only where the version's files are missing (not prepared here);
+    // the offline reason is said once the game actually starts.
+    assert!(said.contains("reading the sign-in"), "{said}");
+    // The same by name for this launch only (`play --account`).
+    let out = launcher(&root, &["play", "--account", "Builder_1"])
+        .output()
+        .unwrap();
+    let said = text(&out);
+    assert!(!said.contains(REFUSED), "{said}");
+    assert!(said.contains("is not prepared yet"), "{said}");
+    assert!(said.contains("is not prepared yet"), "{said}");
+    // No session file was written for a name that needs none.
+    assert!(!root.join("game/sessions").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn offline_accounts_are_added_listed_selected_and_removed() {
+    let root = home("offline-accounts");
+    ownerless(&root);
+    let run = |args: &[&str]| launcher(&root, args).output().unwrap();
+    let out = run(&["account", "add-offline", "Builder_1"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(
+        text(&out).contains("Added offline account Builder_1"),
+        "{}",
+        text(&out)
+    );
+    let out = run(&["account", "add-offline", "has space"]);
+    assert!(!out.status.success(), "{}", text(&out));
+    let out = run(&["--json", "account", "list"]);
+    let said = text(&out);
+    assert!(out.status.success(), "{said}");
+    let listed: serde_json::Value = serde_json::from_str(&said).unwrap();
+    assert_eq!(listed["playing_offline"], true);
+    assert_eq!(listed["plays_as"], "Builder_1");
+    assert_eq!(listed["owner"], false);
+    assert_eq!(listed["offline_accounts"][0]["name"], "Builder_1");
+    assert_eq!(listed["offline_accounts"][0]["selected"], true);
+    let out = run(&["account", "remove", "Builder_1"]);
+    assert!(out.status.success(), "{}", text(&out));
+    let out = run(&["account", "list"]);
+    let said = text(&out);
+    assert!(said.contains("No Microsoft account signed in"), "{said}");
+    assert!(!said.contains("Builder_1"), "{said}");
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -90,6 +157,7 @@ fn prepare_download_explains_the_sign_in_requirement() {
 #[test]
 fn the_mcp_server_refuses_to_play_without_an_owner() {
     let root = home("mcp");
+    ownerless(&root);
     let mut child = launcher(&root, &["mcp"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

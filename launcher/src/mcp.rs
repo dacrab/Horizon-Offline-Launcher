@@ -255,13 +255,16 @@ impl Session {
                 });
                 Ok(serde_json::to_string_pretty(&json!({
                     "accounts": accounts.accounts.iter().map(|a| json!({ "name": a.name, "uuid": a.uuid, "authentication": account::session::status(account::store(), &a.uuid) })).collect::<Vec<_>>(),
-                    "plays_as": accounts.selected().map(|a| a.name.clone()),
+                    "offline_accounts": accounts.offline.iter().map(|a| json!({ "name": a.name, "uuid": a.uuid(), "selected": accounts.selected_offline().is_some_and(|o| o.name == a.name) })).collect::<Vec<_>>(),
+                    "plays_as": accounts.player().map(|w| w.name().to_owned()),
+                    "playing_offline": accounts.selected_offline().is_some(),
                     "sign_in_configured": account::client_id().is_some(),
                     // Sign-ins outlast the launcher: in the keychain, or in the secrets file
                     // where it refused them (`secrets_file`: the file holds a sign-in).
                     "keychain": account::store().persistent(),
                     "secrets_file": account::in_secrets_file(),
-                    // Play needs an account that owns the game (the owner gate).
+                    // Downloading Minecraft and Java-instance play need an owning account
+                    // (the owner gate); an offline account plays prepared games without one.
                     "owner": accounts.has_owner(account::store()),
                     "sign_in": sign_in,
                 }))

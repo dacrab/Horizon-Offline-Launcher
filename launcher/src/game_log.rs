@@ -33,7 +33,12 @@ pub fn matches(line: &str, search: &str) -> bool {
 /// folder (`horizon-player.txt`), and the computer's user name.
 pub fn names(homes: &[&Path]) -> Vec<String> {
     let accounts = crate::account::Accounts::load();
-    let mut names: Vec<String> = accounts.accounts.into_iter().map(|a| a.name).collect();
+    let mut names: Vec<String> = accounts
+        .accounts
+        .iter()
+        .map(|a| a.name.clone())
+        .chain(accounts.offline.iter().map(|a| a.name.clone()))
+        .collect();
     for home in homes {
         if let Ok(name) = std::fs::read_to_string(home.join("horizon-player.txt")) {
             names.push(name.trim().to_string());

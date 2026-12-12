@@ -6,9 +6,12 @@
 //! reads once (`--session-file`), never on its command line. Tokens never reach logs, errors or
 //! output.
 //!
-//! The owner gate ([`launch`]): the launcher starts the game only while an account in it owns
-//! Minecraft: Java Edition, as other launchers do, and the game plays as the selected account.
-//! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
+//! The owner gate ([`launch`]): downloading the game from Mojang and playing a Java Edition
+//! instance need an account that owns Minecraft: Java Edition, as other launchers do. Playing a
+//! prepared Horizon game plays as the selected account, Microsoft or offline (a name only, no
+//! sign-in and no token: the game gets `--name` and derives the offline UUID itself, so it can
+//! never join an online-mode server, and it works with no network and no keychain). The game
+//! binary itself, its harnesses and the servers don't go through the launcher's gate.
 //!
 //! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
 //! build time, or at run time to override it. Without one, sign-in says it is not configured.
@@ -2092,17 +2095,101 @@ pub fn in_secrets_file() -> bool {
 
 // ----- Accounts ------------------------------------------------------------------------------------
 
-/// accounts.json: the signed-in accounts and the one that plays. Never a token.
+/// An offline account: a player name only. No sign-in, no token, nothing in the keychain; the
+/// game derives its UUID from the name (`OfflinePlayer:<name>`, as vanilla does for offline
+/// play), so the same name is the same player in every world and on every offline-mode server.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct OfflineAccount {
+    pub name: String,
+}
+
+impl OfflineAccount {
+    pub fn new(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+        }
+    }
+
+    /// The offline UUID (no dashes): vanilla's `UUID.nameUUIDFromBytes("OfflinePlayer:" + name)`.
+    pub fn uuid(&self) -> String {
+        offline_uuid_hex(&self.name)
+    }
+}
+
+/// The offline UUID of `name` without dashes.
+pub fn offline_uuid_hex(name: &str) -> String {
+    format!("{:032x}", horizon_platform::protocol::offline_uuid(name))
+}
+
+/// Whether `name` can be an offline account's name: vanilla's `StringUtil.isValidPlayerName`
+/// (1 to 16 characters, no spaces or control characters).
+pub fn valid_offline_name(name: &str) -> bool {
+    (1..=16).contains(&name.chars().count()) && name.chars().all(|c| ('!'..='~').contains(&c))
+}
+
+/// Who plays: a signed-in Microsoft account, or an offline account.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Who {
+    Microsoft(Account),
+    Offline(OfflineAccount),
+}
+
+impl Who {
+    pub fn name(&self) -> &str {
+        match self {
+            Who::Microsoft(a) => &a.name,
+            Who::Offline(a) => &a.name,
+        }
+    }
+
+    pub fn uuid(&self) -> String {
+        match self {
+            Who::Microsoft(a) => a.uuid.clone(),
+            Who::Offline(a) => a.uuid(),
+        }
+    }
+
+    pub fn offline(&self) -> bool {
+        matches!(self, Who::Offline(_))
+    }
+}
+
+/// accounts.json: the signed-in accounts, the offline accounts, and who plays. Never a token.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Accounts {
     pub accounts: Vec<Account>,
-    /// The UUID of the account the game starts with; none: the first one.
+    /// The Microsoft account the game starts with when it plays as one; none: the first one.
+    /// Remembered while an offline account plays, so switching back restores it.
     pub selected: Option<String>,
-    /// Offline names an older launcher kept (`offline`), read only so that the next save also
-    /// deletes their skins and capes (`skins/<name>.png`, `skins/<name>.cape.png`). Its
-    /// `offline_selected` and `looks` are dropped on read.
-    #[serde(default, rename = "offline", skip_serializing)]
-    old_offline: Vec<String>,
+    /// The offline accounts, by name only. An older launcher's plain name list (`offline` as
+    /// strings) reads as these.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "offline_accounts"
+    )]
+    pub offline: Vec<OfflineAccount>,
+    /// The name of the offline account that plays; while it is set the game plays offline as
+    /// it, whatever Microsoft account `selected` remembers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offline_selected: Option<String>,
+}
+
+/// The `offline` list as older launchers wrote it (plain names) and as this one writes it
+/// (`{"name": …}` objects).
+fn offline_accounts<'de, D>(deserializer: D) -> Result<Vec<OfflineAccount>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize as _;
+    let values = Vec::<serde_json::Value>::deserialize(deserializer)?;
+    Ok(values
+        .into_iter()
+        .filter_map(|v| match v {
+            serde_json::Value::String(name) => Some(OfflineAccount::new(&name)),
+            v => serde_json::from_value(v).ok(),
+        })
+        .collect())
 }
 
 /// The secrets an account keeps in `store`, if it still has them there.
@@ -2125,10 +2212,27 @@ impl Accounts {
         self.save_to(&Self::path())
     }
     pub(crate) fn load_from(path: &Path) -> Self {
-        std::fs::read_to_string(path)
+        let mut accounts: Self = std::fs::read_to_string(path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // An older file's offline names that no longer read as names, and a selection naming
+        // an account that is not there, are dropped rather than played as.
+        let mut seen = Vec::new();
+        accounts.offline.retain(|a| {
+            valid_offline_name(&a.name)
+                && !seen
+                    .iter()
+                    .any(|n: &String| n.eq_ignore_ascii_case(&a.name))
+                && {
+                    seen.push(a.name.clone());
+                    true
+                }
+        });
+        if accounts.offline_selected.is_some() && accounts.selected_offline().is_none() {
+            accounts.offline_selected = None;
+        }
+        accounts
     }
     pub(crate) fn save_to(&self, path: &Path) -> Result<(), String> {
         if let Some(dir) = path.parent() {
@@ -2142,16 +2246,6 @@ impl Accounts {
         {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.to_string());
-        }
-        // An older launcher's offline names: their skins and capes go too, missing files are fine.
-        if let Some(skins) = path.parent().map(|dir| dir.join("skins")) {
-            for name in &self.old_offline {
-                let key = name.to_ascii_lowercase();
-                for file in [format!("{key}.png"), format!("{key}.cape.png")] {
-                    let _ = std::fs::remove_file(skins.join(file));
-                }
-            }
-            let _ = std::fs::remove_dir(&skins);
         }
         Ok(())
     }
@@ -2190,6 +2284,124 @@ impl Accounts {
             .iter()
             .find(|a| a.name.eq_ignore_ascii_case(who) || a.uuid == undashed)
     }
+
+    /// The offline account that plays, while one is selected.
+    pub fn selected_offline(&self) -> Option<&OfflineAccount> {
+        let name = self.offline_selected.as_deref()?;
+        self.offline
+            .iter()
+            .find(|a| a.name == name)
+            .or_else(|| self.find_offline(name))
+    }
+
+    /// Find an offline account by name (any case) or its offline UUID (with or without dashes).
+    pub fn find_offline(&self, who: &str) -> Option<&OfflineAccount> {
+        let undashed = who.replace('-', "").to_lowercase();
+        self.offline
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case(who) || a.uuid() == undashed)
+    }
+
+    /// Who plays now: the selected offline account while one is selected, else the selected
+    /// Microsoft account (else the first one).
+    pub fn player(&self) -> Option<Who> {
+        if let Some(a) = self.selected_offline() {
+            return Some(Who::Offline(a.clone()));
+        }
+        self.selected()
+            .or_else(|| self.accounts.first())
+            .cloned()
+            .map(Who::Microsoft)
+    }
+
+    /// Find `who` (a name in any case, or a UUID) among both kinds of account: a Microsoft
+    /// account by its name or UUID first, then an offline account by its name or offline UUID.
+    pub fn find_player(&self, who: &str) -> Option<Who> {
+        self.find(who)
+            .cloned()
+            .map(Who::Microsoft)
+            .or_else(|| self.find_offline(who).cloned().map(Who::Offline))
+    }
+
+    /// Add an offline account named `name` and play as it. The name is kept as given (its case
+    /// is part of its offline UUID), and may not shadow a signed-in Microsoft account's name.
+    pub fn add_offline(&mut self, name: &str) -> Result<OfflineAccount, String> {
+        if !valid_offline_name(name) {
+            return Err(
+                "An offline name is 1 to 16 characters with no spaces: letters, digits and \
+                 symbols are fine."
+                    .into(),
+            );
+        }
+        if self.find_offline(name).is_some() {
+            return Err(format!("There's already an offline account named {name}."));
+        }
+        if self
+            .accounts
+            .iter()
+            .any(|a| a.name.eq_ignore_ascii_case(name))
+        {
+            return Err(format!(
+                "{name} is a signed-in Microsoft account. Play as it, or pick another offline \
+                 name."
+            ));
+        }
+        let account = OfflineAccount::new(name);
+        self.offline.push(account.clone());
+        self.offline_selected = Some(account.name.clone());
+        Ok(account)
+    }
+
+    /// Remove the offline account `who` (its name or offline UUID).
+    pub fn remove_offline(&mut self, who: &str) -> Result<OfflineAccount, String> {
+        let account = self
+            .find_offline(who)
+            .cloned()
+            .ok_or_else(|| format!("No offline account {who}."))?;
+        self.offline.retain(|a| a.name != account.name);
+        if self
+            .offline_selected
+            .as_deref()
+            .is_some_and(|n| n.eq_ignore_ascii_case(&account.name))
+        {
+            self.offline_selected = None;
+        }
+        Ok(account)
+    }
+
+    /// Play as the offline account `who` (its name or offline UUID), remembering the Microsoft
+    /// account that played before.
+    pub fn play_offline(&mut self, who: &str) -> Result<(), String> {
+        let account = self
+            .find_offline(who)
+            .cloned()
+            .ok_or_else(|| format!("No offline account {who}."))?;
+        self.offline_selected = Some(account.name);
+        Ok(())
+    }
+
+    /// Play as `who`, Microsoft or offline (a name in any case, or a UUID): the one selection
+    /// every surface (the account rows, `account select`, `play --account`) shares.
+    pub fn select(&mut self, who: &str) -> Result<Who, String> {
+        if let Some(a) = self.find(who).cloned() {
+            self.selected = Some(a.uuid.clone());
+            self.offline_selected = None;
+            return Ok(Who::Microsoft(a));
+        }
+        let account = self
+            .find_offline(who)
+            .cloned()
+            .ok_or_else(|| format!("No account {who}."))?;
+        self.offline_selected = Some(account.name.clone());
+        Ok(Who::Offline(account))
+    }
+
+    /// Whether the game can start as who plays now: an offline account always can (a prepared
+    /// game needs no sign-in), a Microsoft one only while an account here owns the game (by
+    /// the keychain's last answers, no request).
+    pub fn can_play(&self, store: &dyn SecretStore) -> bool {
+        self.selected_offline().is_some() || self.has_owner(store)
+    }
     /// Keep a new or renewed account, its secrets in the store, and select it.
     pub fn add(
         &mut self,
@@ -2212,6 +2424,7 @@ impl Accounts {
             &serde_json::to_string(secrets).map_err(|e| e.to_string())?,
         )?;
         self.selected = Some(account.uuid.clone());
+        self.offline_selected = None;
         match self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
             Some(a) => *a = account,
             None => self.accounts.push(account),
@@ -2235,6 +2448,7 @@ impl Accounts {
             return Err("That account isn't signed in.".into());
         }
         self.selected = Some(uuid.to_string());
+        self.offline_selected = None;
         Ok(())
     }
 
@@ -2297,6 +2511,9 @@ pub struct Launch {
     pub session: Option<(Account, Secrets)>,
     /// Why the selected account plays without its session this time.
     pub offline: Option<String>,
+    /// The offline account that plays this launch, if it does: the game gets its name
+    /// (`--name`) and no session file.
+    pub offline_player: Option<String>,
     /// An account the services said owns the game just now, the selected one first: who the
     /// launcher may download the game for.
     pub owner: Option<(Account, Secrets)>,
@@ -2410,15 +2627,34 @@ pub fn launch(
     }
 }
 
+/// The pass for a launch as the offline account `name`: no session, no network, no keychain —
+/// the game plays under the name alone (single-player and offline-mode servers). It owns
+/// nothing, so it never downloads the game from Mojang (that stays [`launch`]'s owner).
+fn offline_reason(name: &str) -> String {
+    format!("{name} is an offline account: single-player and offline-mode servers only.")
+}
+
+fn offline_pass(name: &str) -> Launch {
+    Launch {
+        offline: Some(offline_reason(name)),
+        offline_player: Some(name.to_owned()),
+        ..Launch::default()
+    }
+}
+
 /// The owner gate before the game starts: [`launch`], where the account that plays (the selected
 /// one, else the first) must own the game itself, by the services' answer or, when they can't be
-/// asked, its last one. Never another account's ownership for a name of its own.
+/// asked, its last one. Never another account's ownership for a name of its own. An offline
+/// account selected to play skips the gate entirely: it plays with its name and owns nothing.
 pub fn launch_for_game(
     ep: &Endpoints,
     client_id: Option<&str>,
     store: &dyn SecretStore,
     accounts: &mut Accounts,
 ) -> Result<Launch, NoOwner> {
+    if let Some(a) = accounts.selected_offline() {
+        return Ok(offline_pass(&a.name));
+    }
     if accounts.selected().is_none() {
         accounts.selected = accounts.accounts.first().map(|a| a.uuid.clone());
     }
@@ -2577,10 +2813,12 @@ fn accept_sign_in(
         }
     }
     let selected = accounts.selected.clone();
+    let offline_selected = accounts.offline_selected.clone();
     progress(session::Phase::Saving);
     accounts.keep_sign_in(store, account, secrets)?;
     if expected.is_some() {
         accounts.selected = selected;
+        accounts.offline_selected = offline_selected;
     }
     Ok(())
 }
@@ -2663,6 +2901,9 @@ impl SignIn {
 pub struct GameSession {
     /// The playing account's session (`--session-file`); none: offline.
     pub file: Option<PathBuf>,
+    /// The offline account that plays (`--name`); none: a Microsoft account plays, or the
+    /// game's own offline name when its session couldn't be renewed.
+    pub name: Option<String>,
     /// Why the account plays offline this time, if it does.
     pub offline: Option<String>,
     /// The other accounts' sessions, for splitscreen players (`account_sessions`).
@@ -2690,10 +2931,10 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
     Ok(session_file(game_home, pass, env))
 }
 
-/// [`session_for_game`] for one launch as `who` (`play --account`, a signed-in account): who
-/// plays changes for this launch only, so several games can play as several accounts at once
-/// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
-/// `account select` picked is not touched.
+/// [`session_for_game`] for one launch as `who` (`play --account`, a signed-in or offline
+/// account): who plays changes for this launch only, so several games can play as several
+/// accounts at once (#4952). What the services renewed (tokens, names, skins) is still kept;
+/// which account `account select` picked is not touched.
 pub fn session_for_game_as(game_home: &Path, who: &str) -> Result<GameSession, String> {
     let mut accounts = Accounts::load();
     let pass = launch_as(
@@ -2726,11 +2967,20 @@ fn launch_as(
     accounts: &mut Accounts,
     who: &str,
 ) -> Result<Launch, String> {
+    // An offline account that isn't also a signed-in Microsoft account's name plays as itself,
+    // this launch only: neither selection moves.
+    if accounts.find(who).is_none() {
+        if let Some(a) = accounts.find_offline(who) {
+            return Ok(offline_pass(&a.name));
+        }
+    }
     let chosen = accounts.selected.clone();
+    let chosen_offline = accounts.offline_selected.clone();
     let pass = accounts
         .play_as(who)
         .and_then(|()| launch_for_game(ep, client_id, store, accounts).map_err(|e| e.to_string()));
     accounts.selected = chosen;
+    accounts.offline_selected = chosen_offline;
     pass
 }
 
@@ -2738,6 +2988,7 @@ fn launch_as(
 fn session_file(game_home: &Path, pass: Launch, env: Vec<(&'static str, String)>) -> GameSession {
     let mut out = GameSession {
         env,
+        name: pass.offline_player,
         offline: pass.offline,
         ..GameSession::default()
     };

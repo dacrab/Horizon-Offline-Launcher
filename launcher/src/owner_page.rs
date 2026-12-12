@@ -9,9 +9,19 @@ impl Launcher {
     /// hasn't read it yet. The data question comes first.
     pub(crate) fn asking_owner(&self) -> bool {
         (!horizon_launcher::developer_offline::selected() || sign_in_preview())
+            && (self.accounts.selected_offline().is_none() || sign_in_preview())
             && (self.owner == Some(false) || sign_in_preview())
             && (self.owner_screen_open || !self.settings.owner_notice_seen || sign_in_preview())
             && !self.asking_consent()
+    }
+
+    /// Plays as the first offline account and closes the screen: an offline account needs no
+    /// owner, network or keychain, only a prepared game.
+    fn play_offline_first(&mut self) {
+        if let Some(first) = self.accounts.offline.first().map(|a| a.name.clone()) {
+            self.play_offline_account(&first);
+        }
+        self.close_owner_screen();
     }
 
     /// Opens the screen and starts the sign-in on it; a sign-in already under way (its code on
@@ -79,7 +89,14 @@ impl Launcher {
             .child(line(
                 "No Minecraft install needed: Horizon downloads it from Mojang for your account.",
                 n.ink_soft,
-            ));
+            ))
+            .when(self.accounts.offline.is_empty(), |body| {
+                body.child(line(
+                    "Or add an offline account in Settings → Account to play single-player \
+                     and on offline-mode servers without signing in.",
+                    n.ink_soft,
+                ))
+            });
         let raised = || {
             div()
                 .relative()
@@ -217,6 +234,7 @@ impl Launcher {
                 .relative()
                 .child(tr("Waiting for Microsoft… the window goes on by itself.").to_string())
         });
+        let offline = self.accounts.offline.first().map(|a| a.name.clone());
         let answers = div()
             .relative()
             .flex()
@@ -224,6 +242,17 @@ impl Launcher {
             .gap(px(10.))
             .mt(px(14.))
             .children(main)
+            .children(offline.clone().map(|name| {
+                shell::action("owner-offline", shell::Action::Quiet, &t)
+                    .child(shell::label(trf(
+                        "Play offline as {name}",
+                        &[("name", &name)],
+                    )))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.play_offline_first();
+                        cx.notify();
+                    }))
+            }))
             .child(
                 shell::action("owner-later", shell::Action::Quiet, &t)
                     .child(shell::label(tr("Not now").to_string()))
@@ -318,7 +347,13 @@ impl Launcher {
                     )))
                     .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
                         "No Minecraft install needed: Horizon downloads it from Mojang for your account.",
-))),
+                    )))
+                    .when(self.accounts.offline.is_empty(), |col| {
+                        col.child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
+                            "Or add an offline account in Settings → Account to play \
+                             single-player and on offline-mode servers without signing in.",
+                        )))
+                    }),
             );
         card = match state {
             Shown::Code(uri, user_code) => {
@@ -480,6 +515,7 @@ impl Launcher {
                 this.close_owner_screen();
                 cx.notify();
             }));
+        let offline = self.accounts.offline.first().map(|a| a.name.clone());
         card = card.child(
             div()
                 .flex()
@@ -487,6 +523,20 @@ impl Launcher {
                 .gap(px(8.))
                 .mt(px(24.))
                 .children(main)
+                .children(offline.map(|name| {
+                    ui::button(
+                        "owner-offline".into(),
+                        trf("Play offline as {name}", &[("name", &name)]).into(),
+                        Kind::Ghost,
+                        &t,
+                    )
+                    .h(px(44.))
+                    .px(px(20.))
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.play_offline_first();
+                        cx.notify();
+                    }))
+                }))
                 .child(later),
         );
         if matches!(state, Shown::Code(..)) {
