@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from tools.ci import check_game_boot_tests, rust_tests  # noqa: E402
+from tools.ci import check_game_boot_tests  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 POLICY = Path(__file__).with_name("ignored-tests")

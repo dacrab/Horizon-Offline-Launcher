@@ -11,7 +11,6 @@ from pathlib import Path
 import re
 import time
 
-import lab
 import test_rust_parity as base
 from test_dedicated_server_parity import Server, free_port, game_time
 

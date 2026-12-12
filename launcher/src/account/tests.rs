@@ -849,11 +849,13 @@ fn offline_accounts_validate_select_and_remove() {
     // still an owner, an offline account alone never is.
     accounts.remove_offline("notch2").unwrap();
     assert_eq!(accounts.player(), Some(Who::Microsoft(notch())));
-    assert!(accounts.can_play(&store));
+    assert!(accounts.has_owner(&store));
     assert!(accounts.remove_offline("Notch2").is_err());
+    // An offline account alone owns nothing: only a prepared game, played with its name.
     let mut alone = Accounts::default();
     alone.add_offline("Solo").unwrap();
-    assert!(!alone.has_owner(&store) && alone.can_play(&store));
+    assert!(!alone.has_owner(&store));
+    assert!(alone.selected_offline().is_some());
 }
 
 #[test]

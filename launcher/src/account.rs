@@ -2148,10 +2148,6 @@ impl Who {
             Who::Offline(a) => a.uuid(),
         }
     }
-
-    pub fn offline(&self) -> bool {
-        matches!(self, Who::Offline(_))
-    }
 }
 
 /// accounts.json: the signed-in accounts, the offline accounts, and who plays. Never a token.
@@ -2314,15 +2310,6 @@ impl Accounts {
             .map(Who::Microsoft)
     }
 
-    /// Find `who` (a name in any case, or a UUID) among both kinds of account: a Microsoft
-    /// account by its name or UUID first, then an offline account by its name or offline UUID.
-    pub fn find_player(&self, who: &str) -> Option<Who> {
-        self.find(who)
-            .cloned()
-            .map(Who::Microsoft)
-            .or_else(|| self.find_offline(who).cloned().map(Who::Offline))
-    }
-
     /// Add an offline account named `name` and play as it. The name is kept as given (its case
     /// is part of its offline UUID), and may not shadow a signed-in Microsoft account's name.
     pub fn add_offline(&mut self, name: &str) -> Result<OfflineAccount, String> {
@@ -2396,12 +2383,6 @@ impl Accounts {
         Ok(Who::Offline(account))
     }
 
-    /// Whether the game can start as who plays now: an offline account always can (a prepared
-    /// game needs no sign-in), a Microsoft one only while an account here owns the game (by
-    /// the keychain's last answers, no request).
-    pub fn can_play(&self, store: &dyn SecretStore) -> bool {
-        self.selected_offline().is_some() || self.has_owner(store)
-    }
     /// Keep a new or renewed account, its secrets in the store, and select it.
     pub fn add(
         &mut self,

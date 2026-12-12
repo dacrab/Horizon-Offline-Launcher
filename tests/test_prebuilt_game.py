@@ -15,7 +15,6 @@ from unittest.mock import patch
 from pathlib import Path
 
 from tools import prebuilt_game
-from tests.test_ci_concurrency import yaml
 from tests.symlinks import symlink_or_skip
 
 COMMIT = "c" * 40
