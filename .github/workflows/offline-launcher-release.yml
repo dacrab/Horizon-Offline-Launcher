@@ -1,0 +1,173 @@
+name: Offline launcher release
+# Fork-local, unsigned release of just the two distributable launcher files: the Linux AppImage
+# (packaging/linux/appimage.sh) and the Windows per-user setup exe (the launcher binary under the
+# setup's name, launcher/src/installer.rs). Upstream's signed multi-platform releases stay in
+# launcher.yml; this workflow is the manual way to cut an offline-accounts build from this fork:
+#
+#   gh workflow run offline-launcher-release --ref offline-accounts
+#   gh workflow run offline-launcher-release --ref offline-accounts -f tag=offline-v0.2.0 -f prerelease=true
+#
+# Unsigned on purpose: this fork has no release signing key, so the published SHA256SUMS is a plain
+# checksum list, not a signature. The version is built in (HORIZON_LAUNCHER_VERSION) so the
+# AppImage's own version check and the binary agree.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (default: offline-v<version>)"
+        type: string
+        default: ''
+      version:
+        description: "Launcher version built in (default: launcher/Cargo.toml)"
+        type: string
+        default: ''
+      prerelease:
+        description: Mark the GitHub release as a prerelease
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offline-launcher-release
+  cancel-in-progress: false
+
+env:
+  HORIZON_TELEMETRY_URL: "off"
+  HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: meta
+        shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version=${INPUT_VERSION:-$(sed -n 's/^version = "\(.*\)"/\1/p' launcher/Cargo.toml | head -1)}
+          tag=${INPUT_TAG:-offline-v$version}
+          { echo "version=$version"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
+          echo "Releasing launcher $version as $tag"
+
+  linux-appimage:
+    needs: meta
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      HORIZON_LAUNCHER_VERSION: ${{ needs.meta.outputs.version }}
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable, 2026-11
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: launcher
+          shared-key: offline-linux
+      - name: Linux libraries GPUI and gilrs (controllers) link to
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev patchelf
+      - name: Build the launcher
+        run: cargo build --release --locked
+      - name: Package the AppImage
+        # appimage.sh verifies the image starts and reports this exact version.
+        run: |
+          mkdir -p out
+          ../packaging/linux/appimage.sh target/release/horizon-launcher "$HORIZON_LAUNCHER_VERSION" out
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-appimage
+          path: launcher/out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  windows-setup:
+    needs: meta
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      HORIZON_LAUNCHER_VERSION: ${{ needs.meta.outputs.version }}
+      # The C runtime linked in: without it the launcher asks for VCRUNTIME140.dll.
+      RUSTFLAGS: -C target-feature=+crt-static
+    defaults:
+      run:
+        working-directory: launcher
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable, 2026-11
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+        with:
+          workspaces: launcher
+          shared-key: offline-windows
+      - name: Build the launcher
+        run: cargo build --release --locked
+      - name: Verify executable architecture
+        run: python ../tools/check_pe_arch.py x64 target/release/horizon-launcher.exe
+      - name: The setup exe, smoke-tested
+        # The setup is the same binary under another name: it installs per-user and uninstalls.
+        run: |
+          mkdir -p out
+          cp target/release/horizon-launcher.exe out/horizon-launcher-setup.exe
+          setup="$RUNNER_TEMP/setup-smoke"
+          ./out/horizon-launcher-setup.exe setup --quiet --dir "$setup"
+          installed="$setup/Horizon Launcher/horizon-launcher.exe"
+          [[ -f "$installed" ]] || { echo "::error::the setup copied no launcher"; exit 1; }
+          "$installed" uninstall --quiet
+          [[ ! -f "$installed" ]] || { echo "::error::uninstall left the launcher"; exit 1; }
+          ls -l out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-setup
+          path: launcher/out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [meta, linux-appimage, windows-setup]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.meta.outputs.tag }}
+      PRERELEASE: ${{ inputs.prerelease && '--prerelease' || '' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release
+        shell: bash
+        run: |
+          cd dist
+          sha256sum horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe > SHA256SUMS
+          ls -l
+          # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
+          gh release create "$TAG" --title "Offline launcher $TAG" --generate-notes $PRERELEASE \
+            horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
