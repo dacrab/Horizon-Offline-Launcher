@@ -21,8 +21,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::{error::Error, path::Path, time::Instant};
 
-#[path = "protocol_bench/bench_support.rs"]
-mod bench_support;
+use horizon_bench::stats as bench_support;
 #[path = "protocol_bench/common.rs"]
 mod common;
 #[path = "protocol_bench/replay.rs"]

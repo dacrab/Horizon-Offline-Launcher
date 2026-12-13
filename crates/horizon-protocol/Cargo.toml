@@ -38,6 +38,7 @@ name = "item_wire_probe"
 path = "examples/item_wire_probe.rs"
 
 [dev-dependencies]
+horizon-bench = { path = "../horizon-bench" }
 # The isolated retained-allocation integration test installs the census allocator
 # explicitly; no alloc-census feature unification with production consumers.
 horizon-threads = { path = "../horizon-threads" }

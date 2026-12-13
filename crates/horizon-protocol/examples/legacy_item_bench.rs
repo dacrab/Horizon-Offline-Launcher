@@ -21,8 +21,7 @@ use std::{
     time::Instant,
 };
 
-#[path = "protocol_bench/bench_support.rs"]
-mod bench_support;
+use horizon_bench::stats as bench_support;
 #[path = "protocol_bench/common.rs"]
 mod common;
 use common::{hash_packet, play_session};

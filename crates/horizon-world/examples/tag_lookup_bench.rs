@@ -4,8 +4,7 @@ use horizon_world as world;
 use serde_json::json;
 use std::{hint::black_box, io, time::Instant};
 
-#[path = "support/bench_support.rs"]
-mod bench_support;
+use horizon_bench::stats as bench_support;
 #[path = "support/tag_fixture.rs"]
 mod tag_fixture;
 

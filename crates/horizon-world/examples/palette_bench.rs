@@ -2,8 +2,7 @@
 //! --example palette_bench -- --json --repeats 7`.
 use horizon_world::chunk::PalettedContainer;
 
-#[path = "support/bench_support.rs"]
-mod bench_support;
+use horizon_bench::stats as bench_support;
 #[path = "support/palette_workload.rs"]
 mod palette_workload;
 

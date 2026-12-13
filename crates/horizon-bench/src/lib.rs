@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 pub mod autotune;
 pub mod compare;
 mod hardware;
+pub mod stats;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use hardware::power_source;
