@@ -13,14 +13,16 @@ impl Launcher {
     }
 
     pub(super) fn play_as(&mut self, uuid: &str) {
-        let mut accounts = Accounts::load();
-        let done = if accounts.find_offline(uuid).is_some() {
-            accounts.play_offline(uuid).and_then(|()| accounts.save())
-        } else {
-            accounts.play_as(uuid).and_then(|()| accounts.save())
-        };
+        let uuid = uuid.to_owned();
+        let done = Accounts::transact(account::store(), |accounts| {
+            if accounts.find_offline(&uuid).is_some() {
+                accounts.play_offline(&uuid)
+            } else {
+                accounts.play_as(&uuid)
+            }
+        });
         match done {
-            Ok(()) => self.accounts = accounts,
+            Ok(accounts) => self.accounts = accounts,
             Err(e) => self.sign_in_state = Some(SignInState::Done(Err(e))),
         }
         self.account_menu = false;

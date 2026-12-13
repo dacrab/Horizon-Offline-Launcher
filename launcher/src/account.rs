@@ -2203,6 +2203,22 @@ impl Accounts {
         }
         Ok(())
     }
+    /// Loads `accounts.json` as it is now, applies `f` to it, and saves it back, all under the
+    /// accounts' lock: a change made by another launcher process between a caller's earlier
+    /// load and this save is kept, where writing that earlier copy whole would undo it. The
+    /// mutation runs on the locked copy, so it must use the `*_inner` forms of the locking
+    /// methods (`remove_inner`, `keep_sign_in`) rather than re-locking.
+    pub fn transact<F>(store: &dyn SecretStore, f: F) -> Result<Accounts, String>
+    where
+        F: FnOnce(&mut Accounts) -> Result<(), String>,
+    {
+        let _operation = session::lock(store)?;
+        let mut accounts = Self::load();
+        f(&mut accounts)?;
+        accounts.save_to(&Self::path())?;
+        Ok(accounts)
+    }
+
     /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
     /// accounts' lock: an account signed in or out while the services were asked stays so, where
     /// saving this copy, loaded before, would undo it.
@@ -2250,7 +2266,7 @@ impl Accounts {
         self.keep_sign_in(store, account, secrets)
     }
 
-    fn keep_sign_in(
+    pub fn keep_sign_in(
         &mut self,
         store: &dyn SecretStore,
         account: Account,
@@ -2299,6 +2315,16 @@ impl Accounts {
     /// Sign out: the secrets leave the keychain, the account the list.
     pub fn remove(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
         let _operation = session::lock(store)?;
+        self.remove_inner(store, uuid)
+    }
+
+    /// [`remove`](Accounts::remove) without the lock, for a caller already holding it
+    /// (a [`transact`](Accounts::transact) closure).
+    pub fn remove_inner(
+        &mut self,
+        store: &dyn SecretStore,
+        uuid: &str,
+    ) -> Result<(), String> {
         store.delete(uuid)?;
         self.accounts.retain(|a| a.uuid != uuid);
         if self.selected.as_deref() == Some(uuid) {

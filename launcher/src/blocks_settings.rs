@@ -722,16 +722,15 @@ impl Launcher {
                     };
                     let (tx, uuid) = (this.tx.clone(), uuid.clone());
                     std::thread::spawn(move || {
-                        let mut accounts = Accounts::load();
                         let _ = tx.send(Msg::AccountProgress(
                             uuid.clone(),
                             generation,
                             account::session::Phase::SigningOut,
                         ));
-                        let result = accounts
-                            .remove(account::store(), &uuid)
-                            .and_then(|()| accounts.save())
-                            .map(|()| accounts.has_owner(account::store()));
+                        let result = Accounts::transact(account::store(), |accounts| {
+                            accounts.remove_inner(account::store(), &uuid)
+                        })
+                        .map(|accounts| accounts.has_owner(account::store()));
                         let _ = tx.send(Msg::AccountRemoved(uuid, generation, result));
                     });
                     cx.notify();
@@ -818,12 +817,7 @@ impl Launcher {
 
     /// Plays as the offline account `name` and saves it.
     pub(crate) fn play_offline_account(&mut self, name: &str) {
-        let mut accounts = Accounts::load();
-        if accounts
-            .play_offline(name)
-            .and_then(|()| accounts.save())
-            .is_ok()
-        {
+        if let Ok(accounts) = Accounts::transact(account::store(), |a| a.play_offline(name)) {
             self.accounts = accounts;
             self.offline_error = None;
         }
@@ -831,11 +825,8 @@ impl Launcher {
 
     /// Removes the offline account `name` and saves it.
     pub(crate) fn remove_offline_account(&mut self, name: &str) {
-        let mut accounts = Accounts::load();
-        if accounts
-            .remove_offline(name)
-            .and_then(|a| accounts.save().map(|()| a))
-            .is_ok()
+        if let Ok(accounts) =
+            Accounts::transact(account::store(), |a| a.remove_offline(name).map(|_| ()))
         {
             self.accounts = accounts;
             self.offline_error = None;
@@ -846,12 +837,8 @@ impl Launcher {
     /// already here, a signed-in account's name) is said under the field.
     pub(crate) fn add_offline_account(&mut self) {
         let name = self.offline_input.text().trim().to_owned();
-        let mut accounts = Accounts::load();
-        match accounts
-            .add_offline(&name)
-            .and_then(|a| accounts.save().map(|()| a))
-        {
-            Ok(_) => {
+        match Accounts::transact(account::store(), |a| a.add_offline(&name).map(|_| ())) {
+            Ok(accounts) => {
                 self.accounts = accounts;
                 self.offline_input.set(String::new());
                 self.offline_error = None;

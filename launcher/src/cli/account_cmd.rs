@@ -159,8 +159,9 @@ pub(super) fn command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             );
             let ms = account::wait_for_sign_in(&ep, &client_id, &code, &|| false)?;
             let (signed_in, secrets) = account::finish_sign_in(&ep, ms)?;
-            accounts.add(account::store(), signed_in.clone(), &secrets)?;
-            accounts.save()?;
+            Accounts::transact(account::store(), |a| {
+                a.keep_sign_in(account::store(), signed_in.clone(), &secrets)
+            })?;
             println!("Signed in as {}.", signed_in.name);
             if let Some(said) = account::no_keychain() {
                 eprintln!("{said}");
@@ -168,19 +169,31 @@ pub(super) fn command(action: AccountCmd, as_json: bool) -> Result<(), String> {
         }
         AccountCmd::SignOut { who } => match accounts.find(&who).cloned() {
             Some(a) => {
-                accounts.remove(account::store(), &a.uuid)?;
-                accounts.save()?;
+                let uuid = a.uuid.clone();
+                Accounts::transact(account::store(), |acc| {
+                    acc.remove_inner(account::store(), &uuid)
+                })?;
                 println!("Signed out {}.", a.name);
             }
             None => {
-                let a = accounts.remove_offline(&who)?;
-                accounts.save()?;
-                println!("Removed offline account {}.", a.name);
+                let removed = std::cell::RefCell::new(None);
+                Accounts::transact(account::store(), |acc| {
+                    *removed.borrow_mut() = Some(acc.remove_offline(&who)?);
+                    Ok(())
+                })?;
+                println!(
+                    "Removed offline account {}.",
+                    removed.into_inner().unwrap().name
+                );
             }
         },
         AccountCmd::AddOffline { name } => {
-            let a = accounts.add_offline(&name)?;
-            accounts.save()?;
+            let added = std::cell::RefCell::new(None);
+            Accounts::transact(account::store(), |acc| {
+                *added.borrow_mut() = Some(acc.add_offline(&name)?);
+                Ok(())
+            })?;
+            let a = added.into_inner().unwrap();
             if as_json {
                 json(serde_json::json!({ "name": a.name, "uuid": a.uuid() }));
             } else {
@@ -192,14 +205,26 @@ pub(super) fn command(action: AccountCmd, as_json: bool) -> Result<(), String> {
             }
         }
         AccountCmd::Remove { who } => {
-            let a = accounts.remove_offline(&who)?;
-            accounts.save()?;
-            println!("Removed offline account {}.", a.name);
+            let removed = std::cell::RefCell::new(None);
+            Accounts::transact(account::store(), |acc| {
+                *removed.borrow_mut() = Some(acc.remove_offline(&who)?);
+                Ok(())
+            })?;
+            println!(
+                "Removed offline account {}.",
+                removed.into_inner().unwrap().name
+            );
         }
         AccountCmd::Select { who } => {
-            let player = accounts.select(&who)?;
-            accounts.save()?;
-            println!("The game plays as {}.", player.name());
+            let picked = std::cell::RefCell::new(None);
+            Accounts::transact(account::store(), |acc| {
+                *picked.borrow_mut() = Some(acc.select(&who)?);
+                Ok(())
+            })?;
+            println!(
+                "The game plays as {}.",
+                picked.into_inner().unwrap().name()
+            );
         }
     }
     Ok(())
