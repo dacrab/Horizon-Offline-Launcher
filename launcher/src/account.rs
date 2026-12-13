@@ -2320,11 +2320,7 @@ impl Accounts {
 
     /// [`remove`](Accounts::remove) without the lock, for a caller already holding it
     /// (a [`transact`](Accounts::transact) closure).
-    pub fn remove_inner(
-        &mut self,
-        store: &dyn SecretStore,
-        uuid: &str,
-    ) -> Result<(), String> {
+    pub fn remove_inner(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
         store.delete(uuid)?;
         self.accounts.retain(|a| a.uuid != uuid);
         if self.selected.as_deref() == Some(uuid) {

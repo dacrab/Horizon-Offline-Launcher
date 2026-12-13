@@ -221,10 +221,7 @@ pub(super) fn command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                 *picked.borrow_mut() = Some(acc.select(&who)?);
                 Ok(())
             })?;
-            println!(
-                "The game plays as {}.",
-                picked.into_inner().unwrap().name()
-            );
+            println!("The game plays as {}.", picked.into_inner().unwrap().name());
         }
     }
     Ok(())

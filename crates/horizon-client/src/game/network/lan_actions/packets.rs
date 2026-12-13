@@ -1463,58 +1463,6 @@ impl Game<'_> {
     }
 }
 
-/// Vanilla's `ExtraCodecs.intRange(1, 99)`: the count `ItemStack.CODEC` carries, so the bound the
-/// packet's codec enforces.
-const CREATIVE_COUNT_LIMIT: u32 = 99;
-
-/// The count that codec accepts: vanilla's `1..=99`, raised by a stack size a native mod put above
-/// 99.
-fn creative_stack_limit(stack_max: u32) -> u32 {
-    stack_max.max(CREATIVE_COUNT_LIMIT)
-}
-
-/// What a dead player's packet gets from `lan_guest_packet`, per handler in
-/// `ServerGamePacketListenerImpl` (26.3): `hasClientLoaded` is false while
-/// `waitingForRespawn`, so the handlers behind it drop the packet; every other
-/// handler runs as for a living player; a container click is answered with
-/// the menu sent again and no click made.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum DeadGuestPacket {
-    /// The packet's handler runs as for a living player.
-    Run,
-    /// The handler is behind `hasClientLoaded`: the packet is dropped.
-    Drop,
-    /// `handleContainerClick`'s dead branch: resend the menu, make no click.
-    ResendMenu,
-}
-
-fn dead_guest_packet(packet: &S) -> DeadGuestPacket {
-    match packet {
-        S::ContainerClick(_) => DeadGuestPacket::ResendMenu,
-        // Behind hasClientLoaded: handleMovePlayer (the hub moves players
-        // itself and never queues these), handlePlayerAction, handleUseItemOn,
-        // handleUseItem, handleAttack, handleInteract, handlePlayerCommand,
-        // handleMoveVehicle and handleSpectatorAction. CustomPayload's passage
-        // channel is answered before this table; Horizon's own channels have
-        // no vanilla handler and keep the old gate.
-        S::MovePlayerPos(_)
-        | S::MovePlayerPosRot(_)
-        | S::MovePlayerRot(_)
-        | S::MovePlayerStatus(_)
-        | S::PlayerInput(_)
-        | S::PlayerAction(_)
-        | S::UseItemOn(_)
-        | S::UseItem(_)
-        | S::Attack(_)
-        | S::Interact(_)
-        | S::PlayerCommand(_)
-        | S::MoveVehicle(_)
-        | S::SpectatorAction(_)
-        | S::CustomPayload(_) => DeadGuestPacket::Drop,
-        _ => DeadGuestPacket::Run,
-    }
-}
-
 #[cfg(test)]
 #[path = "tests/creative_stack_bound_tests.rs"]
 mod creative_stack_bound_tests;
