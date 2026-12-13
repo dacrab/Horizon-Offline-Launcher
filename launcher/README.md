@@ -54,8 +54,10 @@ The opening, then Play ([clip](docs/opening.webm)):
   not prepared yet does it all for an owner, as the official launcher does: it prepares from the
   install when there is one, else downloads (with Mojang's Java when no Java 25 is installed), then
   starts the game. With no install on the computer the Play page offers the download alone and the
-  Minecraft folder row says none is needed. Without an owner,
-  the Play page asks to sign in first. `horizon-launcher prepare --download`.
+  Minecraft folder row says none is needed. Without an owner the download is not offered:
+  the Play page asks to sign in first, unless an offline account is selected, which prepares
+  from the player's own install and plays with its name alone (it can never download).
+  `horizon-launcher prepare --download`.
 - **Mods**: tabs for Mods, Modpacks, Resource packs, Shader packs and Data packs. Mods, Modpacks,
   Resource packs and Data packs (into the world picked there) search Horizon's own registry, with
   its categories as filters, or Modrinth (CurseForge support is coming soon); Shader packs search
@@ -166,11 +168,13 @@ The opening, then Play ([clip](docs/opening.webm)):
   instance id inside it, so a rename doesn't lose it. `horizon-launcher instance shortcut
   [instance] [--remove]`; `HORIZON_LAUNCHER_DESKTOP` points it at another folder.
 - **Accounts and quick switch**: the top bar's account chip opens a menu of the signed-in
-  Microsoft accounts. Picking one plays as it from the next Play; that account must own the game
-  ([Microsoft accounts](#microsoft-accounts)). There are no offline names: the project decided
-  that Horizon plays only with a Microsoft account that owns Minecraft: Java Edition. The
-  Console's Share log takes the account names out of the log. `horizon-launcher account select
-  <name>`.
+  Microsoft accounts and the offline accounts (a name only, no sign-in). Picking one plays as
+  it from the next Play; a Microsoft account must own the game to play as itself, an offline
+  account plays a prepared game with its name alone, on single-player and offline-mode servers
+  ([Microsoft accounts](#microsoft-accounts)). Add one in Settings → Account or with
+  `horizon-launcher account add-offline <name>`; `account remove <name>` takes it away again.
+  The Console's Share log takes the account names out of the log. `horizon-launcher account
+  select <name>` picks either kind.
 - **Accent and Home background**: on top of Dark, Light or System, Settings > Launcher picks an
   accent (Horizon's violet, blue, teal, green, amber, red or pink, any hue, or any colour typed as
   hex in the dark look) and a picture of the player's own behind Home (PNG, JPEG or WebP, cropped
@@ -408,63 +412,9 @@ and PowerShell don't wait for a windowed program: they show the prompt again bef
 and don't set `%ERRORLEVEL%` / `$LASTEXITCODE`. Scripts that need the exit code use
 `start /wait horizon-launcher …` or `Start-Process -Wait`, or read its output through a pipe.
 
-    horizon-launcher versions [--installed]       releases on GitHub, or what is installed (* = selected)
-    horizon-launcher install <tag|latest>
-    horizon-launcher remove <tag>
-    horizon-launcher import-build <path> [--version <tag>] --trust-unsigned   a game program you have, as its own version
-    horizon-launcher prepare [--minecraft <dir>] [--version <tag>]
-    horizon-launcher play [--version <tag>] [--instance <name>] [--arg <ARG>]...   start the client; --arg passes an extra argument through (repeatable)
-    horizon-launcher server [--dir <dir>] [--version <tag>] [--accept-eula]
-    horizon-launcher notes [<tag>]                  patch notes as plain text
-    horizon-launcher links                          the Discord, sponsor and website links
-    horizon-launcher game-args [<line>]             show or set the extra arguments the game starts with
-    horizon-launcher update [--check]               Horizon and the launcher
-    horizon-launcher logs [--lines N] [--crash]     the end of the game's log, or its newest crash report
-    horizon-launcher account [list]                 the Microsoft accounts signed in (* = plays)
-    horizon-launcher account sign-in                sign in in your browser with a code
-    horizon-launcher account sign-out <name>
-    horizon-launcher account select <name>          play as this account
-    horizon-launcher instance [list]                the instances and their game folders (* = Play starts it)
-    horizon-launcher instance create <name> [--copy <instance>]   empty, or a copy of one's worlds, options and packs
-    horizon-launcher instance create <name> --minecraft <1.21.4|latest|latest-snapshot>   a Minecraft: Java Edition instance
-    horizon-launcher instance versions [--snapshots] [--old]   the Java Edition versions, from Mojang's list (kept for offline)
-    horizon-launcher instance java <instance> [--home <dir>|--auto] [--memory <MiB>] [--args "<jvm args>"]
-    horizon-launcher instance rename|icon|group <instance> <value>  icon: a block or item name, #rrggbb or none
-    horizon-launcher instance select <instance>     make Play start it
-    horizon-launcher instance version <instance> <tag|latest>   keep it on one installed version, or follow updates
-    horizon-launcher worlds [list] [--instance <name>]        an instance's worlds
-    horizon-launcher worlds backup|copy|delete <world> [--instance <name>]   delete moves it to the trash
-    horizon-launcher packs [list] [--kind resource|shader] [--instance <name>]   resource and shader packs, on or off
-    horizon-launcher packs add <file> | on|off|remove <pack> [--kind shader]
-    horizon-launcher screenshots [list] [--instance <name>]   an instance's screenshots, the newest first
-    horizon-launcher screenshots delete <name> [--instance <name>]   moves it to the trash
-    horizon-launcher java [list]          Java runtimes: Mojang's (downloaded by Horizon) and installed ones
-    horizon-launcher java install <21|java-runtime-delta>   downloads Mojang's runtime, each file sha1-checked
-    horizon-launcher multiplayer [list] [--instance <name>]   the servers in an instance's Multiplayer list
-    horizon-launcher multiplayer add <address> [--name <name>] | remove <server>
-    horizon-launcher modpack [list]                 the imported packs and their coverage
-    horizon-launcher modpack import <pack>          a .mrpack, CurseForge zip or instance folder
-    horizon-launcher modpack port <pack> [--from <dir>] [--version <tag>]   get the jars and carry them over
-    horizon-launcher modpack play <pack> [--version <tag>]                 play it as its own profile
-    horizon-launcher modpack remove <pack>
-    horizon-launcher mods [list]                    what the mod browser installed (docs/mod-browser.md)
-    horizon-launcher mods search <text> [--kind resource|shader|modpack] [--everything] [--source modrinth]
-    horizon-launcher mods install <id or slug>      checksum checked, with what it needs; a modpack is imported
-    horizon-launcher mods update [<pack>] [--check]
-    horizon-launcher mods remove <pack>
-    horizon-launcher servers [list]                 the servers hosted from the launcher, and whether they run
-    horizon-launcher servers create [--name N] [--seed S | --copy-world DIR] [--mode M] [--difficulty D]
-                     [--max-players N] [--open] [--offline] [--player NAME]... --accept-eula
-    horizon-launcher servers set-up [--version <tag>]   copy a prepared version's programs and game files for servers
-    horizon-launcher servers run <server> -- <horizon-server command>   for example: servers run "My server" -- start
-    horizon-launcher servers forget <server>        take it off the list (its folder stays)
-    horizon-launcher benchmark [--repeats N]        measure the launcher (see Performance log)
-    horizon-launcher data [status]                  what data collection is allowed, the install ID, what waits
-    horizon-launcher data allow|deny <kinds|all>    performance, crashes, bugs, benchmarks
-    horizon-launcher data show                      exactly what would be sent
-    horizon-launcher data delete                    delete what was sent and what waits; new install ID
-    horizon-launcher data bug "<text>" [--log]      a bug report, printed for you to confirm first
-    horizon-launcher data benchmark <report.json>   upload a benchmark report, printed first
+Every command, its arguments and its MCP tool are generated from the CLI's own
+definition in [docs/launcher-commands.md](../docs/launcher-commands.md) — this list does not
+repeat it, so the two cannot drift apart.
 
 `--json` prints JSON where there is something to report (`versions`, `install`, `notes`,
 `next`, `links`, `game-args`, `update --check`, `logs`, `account`, `benchmark`, `data`, `modpack`). Errors go to stderr with exit code 1. `server` runs in the terminal,
@@ -518,17 +468,25 @@ The window, the command line and the MCP server all call the same core, `src/bac
 
 ## Microsoft accounts
 
-The launcher starts the game only while a Microsoft account that owns Minecraft: Java Edition is
-signed in, as other launchers do: without one, Play (Home, instances, `horizon-launcher play`, the
-MCP's `play`) says "Sign in with a Microsoft account that owns Minecraft: Java Edition to play"
-and starts nothing. Settings → Accounts signs in: the launcher shows a code, you enter it at
-microsoft.com/link, and the launcher checks that the account owns the game. It asks again at every
-Play, with the token renewal; with no network the last answer stands, and a "doesn't own" blocks
-at once. The account that plays must own the game itself, and it plays online-mode servers under
-your own name and skin, LAN and offline-mode servers too. The game binary started directly (`horizon-client`,
+Two kinds of account live here. A Microsoft account that owns Minecraft: Java Edition plays
+online-mode servers under your own name and skin, LAN and offline-mode servers too, and is the
+only kind that can download the game from Mojang or play a Java Edition instance. An offline
+account is a name only — no sign-in, no token, nothing to renew — and plays a prepared game
+with that name alone, on single-player and offline-mode servers, with no network and no
+keychain; online-mode servers still need the Microsoft account. With neither kind selected to
+play, Play (Home, instances, `horizon-launcher play`, the MCP's `play`) says "Sign in with a
+Microsoft account that owns Minecraft: Java Edition to play" and starts nothing. Settings →
+Accounts signs in: the launcher shows a code, you enter it at microsoft.com/link, and the
+launcher checks that the account owns the game. It asks again at every Play, with the token
+renewal; with no network the last answer stands, and a "doesn't own" blocks at once. The
+Microsoft account that plays must own the game itself. Offline accounts are added in Settings →
+Accounts or with `horizon-launcher account add-offline <name>`, and removed with
+`account remove <name>`; `account select <name>` picks either kind, and `play --account <name>`
+plays as one for that launch only. The game binary started directly (`horizon-client`,
 `horizon-ctl launch`), the harnesses and the servers don't go through this check. Tokens live in the system keychain (Keychain,
 Credential Manager, or the Secret Service on Linux), never in a log or the command line;
-`accounts.json` in the data folder keeps only names and UUIDs. On Linux without a keychain they go
+`accounts.json` in the data folder keeps only names, UUIDs and which account plays (Microsoft
+or offline). On Linux without a keychain they go
 to `account-secrets.json` in the data folder, encrypted and readable by you only, and back to the keychain once it
 answers; on macOS and Windows without one you stay signed in until the launcher closes. The
 Tailscale access token never goes to that file: without a keychain it lasts until the launcher
