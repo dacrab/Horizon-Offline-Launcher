@@ -5,7 +5,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::Arc;
 
-const UUID: &str = "069a79f444e94726a5befca90e38aaf5";
+pub(super) const UUID: &str = "069a79f444e94726a5befca90e38aaf5";
 
 /// What the mock answers and what it was asked.
 #[derive(Default)]
@@ -331,7 +331,7 @@ fn login_with_xbox_signs_in_when_launcher_login_refuses() {
     assert_eq!(finish_sign_in(&ep, ms).unwrap_err(), DOES_NOT_OWN);
 }
 
-fn notch() -> Account {
+pub(super) fn notch() -> Account {
     Account {
         uuid: UUID.into(),
         name: "Notch".into(),
@@ -341,7 +341,7 @@ fn notch() -> Account {
 }
 
 /// A signed-in account's secrets: a token good for two hours, and the last ownership answer.
-fn secrets(token: &str, owns: bool) -> Secrets {
+pub(super) fn secrets(token: &str, owns: bool) -> Secrets {
     Secrets {
         refresh_token: "ms-refresh-1".into(),
         sign_in_required: false,
@@ -353,7 +353,7 @@ fn secrets(token: &str, owns: bool) -> Secrets {
 }
 
 /// Nothing listens there: every request fails as with no network.
-fn offline() -> Endpoints {
+pub(super) fn offline() -> Endpoints {
     let port = refused_port();
     Endpoints {
         microsoft: format!("http://127.0.0.1:{port}/ms"),
@@ -405,7 +405,7 @@ fn refresh_only_when_the_token_runs_out() {
 }
 
 /// An accounts.json with Notch signed in and playing, his secrets in `store`.
-fn signed_in(store: &MemoryStore, secrets: &Secrets) -> Accounts {
+pub(super) fn signed_in(store: &MemoryStore, secrets: &Secrets) -> Accounts {
     let mut accounts = Accounts::default();
     accounts.add(store, notch(), secrets).unwrap();
     accounts
@@ -791,95 +791,6 @@ fn files_from_launchers_with_offline_names_load_them_as_offline_accounts() {
     assert!(saved.get("dev_offline").is_none(), "{saved}");
     assert_eq!(saved["keep_versions"], 3);
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn offline_accounts_validate_select_and_remove() {
-    // Vanilla's vectors (horizon-protocol crypto): MD5("OfflinePlayer:" + name), version 3.
-    assert_eq!(
-        offline_uuid_hex("Notch"),
-        "b50ad385829d3141a2167e7d7539ba7f"
-    );
-    assert_eq!(
-        OfflineAccount::new("Notch").uuid(),
-        "b50ad385829d3141a2167e7d7539ba7f"
-    );
-    for name in ["", "has space", "ThisNameIsTooLong17", "été"] {
-        assert!(!valid_offline_name(name), "{name:?}");
-    }
-    for name in ["A", "Builder_1", "xX-._xX"] {
-        assert!(valid_offline_name(name), "{name:?}");
-    }
-
-    let store = MemoryStore::default();
-    let mut accounts = signed_in(&store, &secrets("mc-token", true));
-    // A signed-in account's name is not an offline name, and a name is kept once.
-    assert!(accounts
-        .add_offline("notch")
-        .unwrap_err()
-        .contains("Microsoft"));
-    let added = accounts.add_offline("Builder_1").unwrap();
-    assert_eq!(added.uuid(), offline_uuid_hex("Builder_1"));
-    // The new offline account plays; the Microsoft selection is remembered.
-    assert_eq!(accounts.player(), Some(Who::Offline(added.clone())));
-    assert_eq!(accounts.selected.as_deref(), Some(UUID));
-    assert!(accounts
-        .add_offline("builder_1")
-        .unwrap_err()
-        .contains("already"));
-    assert!(accounts
-        .add_offline("two words")
-        .unwrap_err()
-        .contains("16 characters"));
-
-    // Selecting the Microsoft account by name plays as it again; the offline selection goes.
-    assert_eq!(accounts.select("NOTCH"), Ok(Who::Microsoft(notch())));
-    assert!(accounts.offline_selected.is_none());
-    // Selecting by offline UUID (dashed or not) plays offline.
-    let dashed = "b50ad385-829d-3141-a216-7e7d7539ba7f";
-    let _ = accounts.add_offline("Notch2");
-    assert_eq!(
-        accounts.select(&offline_uuid_hex("Notch2")),
-        Ok(Who::Offline(OfflineAccount::new("Notch2")))
-    );
-    assert_eq!(accounts.find_offline(dashed).map(|a| a.name.as_str()), None);
-    assert!(accounts.select("Nobody").is_err());
-
-    // Removing the account that plays leaves the Microsoft one playing; an owning account is
-    // still an owner, an offline account alone never is.
-    accounts.remove_offline("notch2").unwrap();
-    assert_eq!(accounts.player(), Some(Who::Microsoft(notch())));
-    assert!(accounts.has_owner(&store));
-    assert!(accounts.remove_offline("Notch2").is_err());
-    // An offline account alone owns nothing: only a prepared game, played with its name.
-    let mut alone = Accounts::default();
-    alone.add_offline("Solo").unwrap();
-    assert!(!alone.has_owner(&store));
-    assert!(alone.selected_offline().is_some());
-}
-
-#[test]
-fn an_offline_selection_plays_with_no_network_and_no_owner() {
-    let store = MemoryStore::default();
-    let mut accounts = Accounts::default();
-    accounts.add_offline("Builder_1").unwrap();
-    // Nothing listens: the Microsoft chain would fail, the offline pass never asks.
-    let pass = launch_for_game(&offline(), None, &store, &mut accounts).unwrap();
-    assert!(pass.session.is_none() && pass.owner.is_none());
-    assert_eq!(pass.offline_player.as_deref(), Some("Builder_1"));
-    assert!(pass.offline.as_deref().unwrap().contains("offline account"));
-    // One launch as the offline account, while another account is selected to play.
-    let mut other = signed_in(&store, &secrets("mc-token", true));
-    other.add_offline("Builder_1").unwrap();
-    other.select(UUID).unwrap();
-    other.offline_selected = None;
-    let pass = launch_as(&offline(), None, &store, &mut other, "Builder_1").unwrap();
-    assert_eq!(pass.offline_player.as_deref(), Some("Builder_1"));
-    // The saved selection did not move.
-    assert!(other.offline_selected.is_none());
-    assert_eq!(other.selected.as_deref(), Some(UUID));
-    // An unknown name is still refused, as a Microsoft name that doesn't own is.
-    assert!(launch_as(&offline(), None, &store, &mut other, "Nobody").is_err());
 }
 
 #[test]
