@@ -322,9 +322,11 @@ const WORKGROUP: u32 = 64;
 const BANDS: u64 = 4;
 /// Workgroups along x when there are more (the shader's `ROW`).
 const ROW: u32 = 65535;
-/// Changed records past which the whole table is written at once: their
-/// updates would pass a megabyte, the staging belt's chunk (`upload::Uploads`).
-const DIRTY_LIMIT: usize = (1 << 20) / Update::BYTES as usize;
+/// Changed records past which the whole table is written at once. Sized for a
+/// teleport's burst of frees (tens of thousands; the list is then 2 MiB at
+/// most and the staging belt streams the updates in chunks), well past the
+/// megabyte where writing the whole table through the queue stalls the frame.
+const DIRTY_LIMIT: usize = 1 << 19;
 /// The frustum test's unit: its terms are 256ths of a block.
 const SCALE: f64 = 256.0;
 /// f32's unit roundoff: one rounding of the walk's f32 frustum test is off by
@@ -686,9 +688,9 @@ impl Records {
             self.page_sections[page as usize] -= 1;
             self.fading -= u32::from(self.records[id as usize].is_fading());
             self.records[id as usize] = Record::FREE;
-            // shortcut: a teleport frees more than `DIRTY_LIMIT`, so `prepare` writes the
-            // whole table (0.6-2.6 ms at render distance 64); upgrade to a list of freed ids
-            // the pass reads, a word each, if those frames need it.
+            // Marked like any change: `prepare` writes the freed records as
+            // updates (the belt streams past its chunk), and only a burst past
+            // `DIRTY_LIMIT` rewrites the whole table.
             self.mark(id);
             let word = id as usize / 64;
             if self.free.len() <= word {

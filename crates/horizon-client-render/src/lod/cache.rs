@@ -23,18 +23,21 @@ const MAX_RECORD: u32 = 1 << 22;
 type Columns = Arc<[Column; 256]>;
 
 struct Region {
-    file: File,
+    /// Serializes seek+read and seek+write pairs for this region only, so one
+    /// region's disk IO never waits on another's.
+    file: Mutex<File>,
     /// Each chunk's latest record: the offset of its deflated columns, and
-    /// their length.
-    index: FxHashMap<(i32, i32), (u64, u32)>,
+    /// their length. Taken alone, or under `file` in `put`; never the reverse.
+    index: Mutex<FxHashMap<(i32, i32), (u64, u32)>>,
 }
 
 pub struct DiskCache {
     dir: PathBuf,
     key: u64,
-    // ponytail: one lock for every region, with file reads under it; per-region
-    // locks if the sampling threads ever wait on it.
-    regions: Mutex<FxHashMap<(i32, i32), Option<Region>>>,
+    /// Region handles by region, `None` for one known missing. The lock is
+    /// held only to look up or insert the handle; all disk IO happens under
+    /// the region's own locks.
+    regions: Mutex<FxHashMap<(i32, i32), Option<Arc<Region>>>>,
 }
 
 impl DiskCache {
@@ -49,22 +52,24 @@ impl DiskCache {
     }
 
     pub fn get(&self, x: i32, z: i32) -> Option<Columns> {
-        let mut regions = self.regions.lock().ok()?;
-        let region = self.region(&mut regions, x, z, false)?;
-        let &(offset, len) = region.index.get(&(x, z))?;
+        let region = self.handle(x, z, false)?;
+        let &(offset, len) = region.index.lock().ok()?.get(&(x, z))?;
         let mut bytes = vec![0; len as usize];
-        region.file.seek(SeekFrom::Start(offset)).ok()?;
-        region.file.read_exact(&mut bytes).ok()?;
-        drop(regions);
+        let mut file = region.file.lock().ok()?;
+        file.seek(SeekFrom::Start(offset)).ok()?;
+        file.read_exact(&mut bytes).ok()?;
+        drop(file);
         decode(&bytes).map(Arc::new)
     }
 
     fn contains(&self, x: i32, z: i32) -> bool {
-        let Ok(mut regions) = self.regions.lock() else {
+        let Some(region) = self.handle(x, z, false) else {
             return false;
         };
-        self.region(&mut regions, x, z, false)
-            .is_some_and(|region| region.index.contains_key(&(x, z)))
+        region
+            .index
+            .lock()
+            .is_ok_and(|index| index.contains_key(&(x, z)))
     }
 
     /// Writes a chunk not cached yet. One already cached stays as it is: the
@@ -76,48 +81,52 @@ impl DiskCache {
             return;
         }
         let bytes = encode(columns);
-        let Ok(mut regions) = self.regions.lock() else {
-            return;
-        };
-        let Some(region) = self.region(&mut regions, x, z, true) else {
-            return;
-        };
-        // Another sampler's thread may have written it while this one encoded.
-        if region.index.contains_key(&(x, z)) {
-            return;
-        }
         let mut record = Vec::with_capacity(RECORD as usize + bytes.len());
         record.extend_from_slice(&x.to_le_bytes());
         record.extend_from_slice(&z.to_le_bytes());
         record.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
         record.extend_from_slice(&bytes);
-        let Ok(end) = region.file.seek(SeekFrom::End(0)) else {
+        let Some(region) = self.handle(x, z, true) else {
+            return;
+        };
+        let Ok(mut file) = region.file.lock() else {
+            return;
+        };
+        let Ok(mut index) = region.index.lock() else {
+            return;
+        };
+        // Another sampler's thread may have written it while this one encoded.
+        if index.contains_key(&(x, z)) {
+            return;
+        }
+        let Ok(end) = file.seek(SeekFrom::End(0)) else {
             return;
         };
         // One write, so a crash leaves at most a torn last record, which
         // the next open cuts off.
-        if region.file.write_all(&record).is_ok() {
-            region
-                .index
-                .insert((x, z), (end + RECORD, bytes.len() as u32));
+        if file.write_all(&record).is_ok() {
+            index.insert((x, z), (end + RECORD, bytes.len() as u32));
         }
     }
 
-    fn region<'a>(
-        &self,
-        regions: &'a mut FxHashMap<(i32, i32), Option<Region>>,
-        x: i32,
-        z: i32,
-        create: bool,
-    ) -> Option<&'a mut Region> {
+    /// The region's handle, opening it on first touch. The map lock is held
+    /// only across that first open (which scans the region file once); hits
+    /// clone the `Arc` and do their IO under the region's own locks.
+    fn handle(&self, x: i32, z: i32, create: bool) -> Option<Arc<Region>> {
         let at = (x >> 5, z >> 5);
+        let mut regions = self.regions.lock().ok()?;
         if create && matches!(regions.get(&at), Some(None)) {
             regions.remove(&at);
         }
-        regions
-            .entry(at)
-            .or_insert_with(|| self.open(at, create))
-            .as_mut()
+        match regions.get(&at) {
+            Some(Some(region)) => Some(region.clone()),
+            Some(None) => None,
+            None => {
+                let opened = self.open(at, create).map(Arc::new);
+                regions.insert(at, opened.clone());
+                opened
+            }
+        }
     }
 
     fn open(&self, (rx, rz): (i32, i32), create: bool) -> Option<Region> {
@@ -168,7 +177,10 @@ impl DiskCache {
             header.extend_from_slice(&self.key.to_le_bytes());
             file.write_all(&header).ok()?;
         }
-        Some(Region { file, index })
+        Some(Region {
+            file: Mutex::new(file),
+            index: Mutex::new(index),
+        })
     }
 }
 
