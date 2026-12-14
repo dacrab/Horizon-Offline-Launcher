@@ -156,8 +156,14 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.meta.outputs.tag }}
+      VERSION: ${{ needs.meta.outputs.version }}
       PRERELEASE: ${{ inputs.prerelease && '--prerelease' || '' }}
     steps:
+      # The release body is the changelog's section for this version, not a list of commits.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: CHANGELOG.md
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
@@ -165,9 +171,18 @@ jobs:
       - name: Checksums and release
         shell: bash
         run: |
+          awk -v head="## $VERSION" 'index($0, head) == 1 {show = 1; next} show && /^## / {exit} show {print}' \
+            CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           cd dist
           sha256sum horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe > SHA256SUMS
           ls -l
-          # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
-          gh release create "$TAG" --title "Offline launcher $TAG" --generate-notes $PRERELEASE \
-            horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
+          if [ -s "$RUNNER_TEMP/notes.md" ]; then
+            # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
+            gh release create "$TAG" --title "Offline launcher $TAG" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE \
+              horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
+          else
+            echo "::warning::CHANGELOG.md has no section for $VERSION; using generated notes"
+            # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
+            gh release create "$TAG" --title "Offline launcher $TAG" --generate-notes $PRERELEASE \
+              horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
+          fi

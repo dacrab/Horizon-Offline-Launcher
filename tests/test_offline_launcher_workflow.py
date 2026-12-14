@@ -56,6 +56,21 @@ class OfflineLauncherWorkflow(unittest.TestCase):
         self.assertIn("horizon-launcher-linux-x86_64.AppImage", publish_steps)
         self.assertIn("SHA256SUMS", publish_steps)
 
+    def test_release_body_comes_from_the_changelog(self):
+        # The release says what changed for players, not a compare/commit list: the body is the
+        # version's CHANGELOG.md section, and generated notes are only the fallback.
+        publish = self.doc["jobs"]["publish"]
+        self.assertTrue((ROOT / "CHANGELOG.md").is_file())
+        self.assertEqual(publish["env"]["VERSION"], "${{ needs.meta.outputs.version }}")
+        checkouts = [
+            step for step in publish["steps"] if str(step.get("uses", "")).startswith("actions/checkout@")
+        ]
+        self.assertTrue(checkouts and checkouts[0]["with"].get("sparse-checkout") == "CHANGELOG.md")
+        steps = "\n".join(str(step.get("run", "")) for step in publish["steps"])
+        self.assertIn('awk -v head="## $VERSION"', steps)
+        self.assertIn("--notes-file", steps)
+        self.assertIn("--generate-notes", steps)
+
 
 if __name__ == "__main__":
     unittest.main()
