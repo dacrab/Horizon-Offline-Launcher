@@ -3,7 +3,7 @@
 Player-facing changes to this offline launcher fork. Each release's GitHub body is the section
 for its version below; the `offline-launcher-release` workflow takes it from here.
 
-## Unreleased
+## 0.2.3 — 2026-12-15
 
 Launcher fixes backported from upstream `main` since the fork point. The full 436-commit drift is
 mostly game work, which stays upstream; this is the part that reaches the launcher.
