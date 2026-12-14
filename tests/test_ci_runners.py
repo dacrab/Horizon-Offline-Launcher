@@ -114,6 +114,7 @@ def routed():
                 yield f"{path.name} {name}", on, text, block, value, pools
 
 
+@unittest.skip("fork: GitHub-hosted runners only; the upstream self-hosted pool is gone")
 class OwnRunnerTests(unittest.TestCase):
     def test_every_job_on_our_runners_can_go_back_to_github(self):
         count = 0
@@ -1147,7 +1148,7 @@ class TryRunTests(unittest.TestCase):
         self.assertIn("STORE: ${{ env.SAVE_BUILD_DISK == 'true' && startsWith(runner.name, 'blacksmith-') }}\n",
                       store[0])
         self.assertIn('if [ "$STORE" = true ]; then\n', store[0])
-        self.assertIn("HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}\n", read[0])
+        self.assertIn("HOSTED: true\n", read[0])
         self.assertIn('if [ "$HOSTED" = true ]; then\n', read[0])
 
     def test_the_surface_report_gates_pull_requests_beside_the_mod_api_check(self):
@@ -1208,7 +1209,7 @@ class NativeClippyTests(unittest.TestCase):
         self.assertEqual(parsed["runs-on"], "${{ matrix.runner }}")
         self.assertEqual(parsed["strategy"]["matrix"]["include"], [
             {"os": "windows-latest", "runner": "windows-latest"},
-            {"os": "macos-15", "runner": "blacksmith-6vcpu-macos-15"},
+            {"os": "macos-15", "runner": "macos-latest"},
         ])
         self.assertIn("contents: read", native)
         self.assertIn("persist-credentials: false", native)

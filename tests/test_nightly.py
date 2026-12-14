@@ -402,7 +402,7 @@ class UntrustedBuildTests(unittest.TestCase):
     def test_every_build_job_runs_on_githubs_own_runners(self):
         # No machine of ours or a partner's, which keeps what an earlier job left behind (the Mac mini, gone since
         # 2026-12): each job, and each build leg, names one of GitHub's hosted images, never a label or variable.
-        hosted = {"ubuntu-22.04", "ubuntu-24.04", "windows-latest", "windows-11-vs2026-arm", "macos-15"}
+        hosted = {"ubuntu-22.04", "ubuntu-24.04", "windows-latest", "windows-11-arm", "macos-15"}
 
         def problems(game):
             found = []
@@ -1237,7 +1237,7 @@ class PrebuiltGameCacheTests(unittest.TestCase):
     ROUTE = ("prebuilt-game.yml", "prebuilt-game-build.yml", "sdk-publish.yml")
     ACTIONS = {"actions/checkout", "actions/setup-python", "actions/upload-artifact", "actions/download-artifact",
                "dtolnay/rust-toolchain"}
-    HOSTED = {"ubuntu-latest", "ubuntu-22.04", "windows-latest", "macos-15"}
+    HOSTED = {"ubuntu-latest", "ubuntu-22.04", "ubuntu-24.04", "windows-latest", "macos-15"}
     WORDS = ("sccache", "RUSTC_WRAPPER", "runner-env.sh", "compiler-cache.sh", "stickydisk", "rust-cache")
 
     def test_no_job_on_the_route_saves_a_cache(self):

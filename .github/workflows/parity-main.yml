@@ -26,7 +26,7 @@ jobs:
     if: >-
       github.repository == 'horizon-rust/horizon' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: [self-hosted, linux, horizon-parity-main]
+    runs-on: ubuntu-latest
     # A batch reruns up to ~670 harnesses: 89-234 min in the nine runs logged up to 2026-11-20 (then with the merge
     # search), the longest on a loaded Mac (an 85 min probe prebuild). After the oracle shim's key changes, its
     # records are rebuilt once, which adds up to ~23 min to the first full run.

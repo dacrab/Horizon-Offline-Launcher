@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest]
+        os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -62,4 +62,4 @@ jobs:
           pattern: wasm-std-*
           path: wasm-std
       - name: Both hosts name the std member's symbols the same
-        run: python3 -I tools/ci/wasm_names.py wasm-std/wasm-std-ubuntu-22.04/horizon-wasm-std.wasm wasm-std/wasm-std-windows-latest/horizon-wasm-std.wasm
+        run: python3 -I tools/ci/wasm_names.py wasm-std/wasm-std-ubuntu-24.04/horizon-wasm-std.wasm wasm-std/wasm-std-windows-latest/horizon-wasm-std.wasm

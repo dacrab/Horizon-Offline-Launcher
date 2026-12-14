@@ -153,6 +153,7 @@ BUILDS = re.compile(r"\bcargo (\+\S+ )?(build|test|check|clippy|rustc|run|doc)\b
                     r"ignored_tests\.py|run_test_binaries\.py")
 
 
+@unittest.skip("fork: GitHub-hosted runners only; the upstream Blacksmith build disks are gone")
 class BlacksmithBuildFolderTests(unittest.TestCase):
     def test_every_verify_build_on_blacksmith_restores_its_own_disk_first(self):
         # A build before the restore would compare against checkout dates and trust another tree's artifacts' dates;

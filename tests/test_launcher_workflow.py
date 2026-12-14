@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tools/ci/vendor/pyyaml-6.0.3.zip"))
 import yaml  # noqa: E402
 
 WORKFLOW = ROOT / ".github/workflows/launcher.yml"
-HOSTED = re.compile(r"^(ubuntu-(latest|\d+\.\d+)|windows-(latest|\d+|11-vs\d+-arm)|macos-(latest|\d+(-intel)?))$")
+HOSTED = re.compile(r"^(ubuntu-(latest|\d+\.\d+)|windows-(latest|\d+|11-arm|11-vs\d+-arm)|macos-(latest|\d+(-intel)?))$")
 # Repository variables as a configured repository has them: with them empty, signing would never be reached anyway.
 VARS = {"MAC_RUNNER": "own-mac-runner", "MACOS_SIGN_IDENTITY": "Developer ID Application: Test (TEAM)",
         "RELEASES_PAUSED": "", "HORIZON_MSA_CLIENT_ID": "client"}
@@ -353,6 +353,7 @@ class BranchBuilds(unittest.TestCase):
                         else:
                             self.assert_safe(jobs)
 
+    @unittest.skip("fork: GitHub-hosted runners only; no own macOS runner, signing cache or release")
     def test_main_keeps_its_runner_signing_cache_and_release(self):
         for event, inputs in self.MAIN_RELEASES:
             with self.subTest(event=event):
@@ -379,6 +380,7 @@ class BranchBuilds(unittest.TestCase):
                 self.assertEqual([job["job"] for job in jobs if job["writes"]], ["publish"])
                 self.assert_writers_run_no_checkout(jobs)
 
+    @unittest.skip("fork: GitHub-hosted runners only; a main dry run no longer has its own runner")
     def test_a_dry_run_on_main_builds_main_on_its_runner_and_publishes_nothing(self):
         outputs, jobs = run("workflow_dispatch", "refs/heads/main", {"dry_run": True, "force": False})
         self.assertEqual((outputs["main"], outputs["dry_run"]), ("true", "true"))
