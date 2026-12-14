@@ -90,11 +90,11 @@ buttons) are part of the same kit: [ui-kit.md](ui-kit.md) says how to ask for on
 
 ## Crates
 
-Game workspace (root `Cargo.toml`); `launcher/` and `crates/horizon-telemetry-server` are separate workspaces.
+Game workspace (root `Cargo.toml`); `launcher/`, `crates/horizon-telemetry-server` and `crates/horizon-mod-registry` are separate workspaces. This table is a guide, not the full list: `tools/layers.json` (checked by `tools/check_layers.py`) and `cargo metadata` name every crate.
 
 | Crate | Owns |
 |---|---|
-| `horizon-client` | Gameplay library (`src/lib.rs`: `game.rs` + `game/`, `entry.rs`) and thin executable (`src/main.rs`). Also the dedicated server (`--dedicated`). Re-exports `horizon-client-lib` for existing mod paths. |
+| `horizon-client` | Gameplay library (`src/lib.rs`: `game.rs` + `game/`, `entry.rs`). The `horizon-client` executable is `crates/horizon-game/src/main.rs` (`horizon-game`'s `[[bin]]`); it also serves `--dedicated`. Re-exports `horizon-client-lib` for existing mod paths. |
 | `horizon-client-lib` | Reusable client systems, `horizon-ctl`, probes and their tests. Its manifest points to the existing sources under `crates/horizon-client/`; the library root is `src/client_lib.rs`. It never depends on gameplay. |
 | `horizon-gameplay` | Vanilla's logical side, what the server jar holds (common code included), moved out of `horizon-client` module by module. Engine layer, not yet portable: `portable.pending` lets it take `horizon-client-lib` until the types it needs move down. No dependency on `horizon-client-gameplay` |
 | `horizon-client-gameplay` | Client-only gameplay moved out of `horizon-client`: depends on `horizon-client-lib` and portable crates, never on `horizon-gameplay`. Engine layer, desktop |
@@ -115,7 +115,7 @@ Game workspace (root `Cargo.toml`); `launcher/` and `crates/horizon-telemetry-se
 | `horizon-cosmetics` | Cosmetic items Horizon clients draw on players (off by default): the item format, bones and animations ([cosmetics.md](cosmetics.md)) |
 | `horizon-addresses` | Every built-in address of an outside service vanilla doesn't contact (Horizon layer; [layers.md](layers.md#built-in-addresses)) |
 | `horizon-friends`, `horizon-relay` | Play with Friends: invite codes, encrypted tunnel, the relay ([play-with-friends.md](play-with-friends.md)) |
-| `horizon-mods`, `cargo-horizon-mod` | Content mods (`.hmod`: manifest, content fence, no code), the registry index and `.hpack`, and `cargo horizon-mod` (`new`, `build`, `run`, `check`, `registry`) ([mods.md](mods.md)). Code mods are native, built by the launcher ([native-mods.md](native-mods.md)) |
+| `horizon-mod-package`, `cargo-horizon-mod` | Content mods (`.hmod`: manifest, content fence, no code), the registry index and `.hpack`, and `cargo horizon-mod` (`new`, `build`, `run`, `check`, `registry`) ([mods.md](mods.md)). Code mods are native, built by the launcher ([native-mods.md](native-mods.md)) |
 | `horizon-port-pack` | Porting Java modpacks ([modpacks.md](modpacks.md)) |
 | `horizon-optifine` | OptiFine-format pack files below every feature that reads them: `.properties`, the name/range/block matchers, paths and `optifine/` folders, and custom entity models (`cem/`: `.jem`/`.jpm` parsing and baking) |
 | `horizon-polytone` | Polytone-format pack files (`assets/*/polytone/`), read clean-room from the public wiki: targets, biome and dimension modifiers and their environment attribute layers (#11486) |
@@ -156,7 +156,7 @@ Other top-level folders: `tools/` (harnesses and dev scripts), `tests/` (Python 
 | Audio | L: `audio.rs` (mixer), `sound_engine.rs`, `sound_events.rs`, `music.rs`, `ambience.rs`; G: `interface/music.rs`, `interface/subtitle_hud.rs` |
 | Resource packs | L: `packs.rs` + `packs/`, `pack_screen.rs`, `atlas_sources.rs`, `sprites.rs`, `mipmap.rs`, `model_library.rs`, `font.rs`, `mobs/cem.rs` + `mobs/cem_anim.rs` (OptiFine/EMF entity models and their animations); `horizon-client-core/src/lang.rs`; crates `horizon-assets`, `horizon-optifine`; G: `packs.rs` |
 | Agent control | L: `control.rs` (socket), `bin/horizon-ctl/`; G: `runtime/control.rs`, `agent.rs`, `events.rs`, `runtime/ui_control.rs` ([agent-control.md](agent-control.md)) |
-| Mods | crate `horizon-mods`; G: `runtime/hot_paths/mods.rs`; L: `mod_content.rs`, `mod_list.rs` |
+| Mods | crates `horizon-mod-package`, `cargo-horizon-mod`; G: `runtime/hot_paths/mods.rs`; L: `mod_content.rs`, `mod_list.rs` |
 | Horizon extras, settings | L: `extras.rs`, `graphics.rs`, `settings.rs`, `minimap.rs`; G: `interface/extras.rs` + `extras/` (each extra's glue: `interface/extras/mouse_tweaks.rs`, `interface/extras/sorting.rs`, `entities/pvp.rs`, `interface/extras/reconnect.rs`), `interface/options.rs` |
 
 ## How `Game` is organised

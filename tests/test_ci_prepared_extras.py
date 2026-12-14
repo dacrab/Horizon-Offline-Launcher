@@ -3,10 +3,11 @@ from pathlib import Path
 import tempfile
 import unittest
 
+from tests.symlinks import symlink_or_skip
 from tools.ci.seed_prepared_extras import seed
 from tools.prepare_output import digest
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class PreparedExtrasTest(unittest.TestCase):
@@ -39,7 +40,7 @@ class PreparedExtrasTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(data)
             # Even an allowed file name cannot read through a shared symlink.
-            (source / "assets/minecraft/sounds/link.ogg").symlink_to(source / "generated.json")
+            symlink_or_skip(source / "assets/minecraft/sounds/link.ogg", source / "generated.json")
             existing = target / "assets/minecraft/sounds.json"
             existing.parent.mkdir(parents=True)
             existing.write_bytes(b'{"exported": true}')

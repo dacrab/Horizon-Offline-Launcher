@@ -2,7 +2,7 @@
 
 Where another launcher puts content in a Horizon game folder, how it turns content on and off, and what it checks
 first. It is the install side of the [Launch API](launch.md). The registry's file it installs from is
-[mod-index.md](mod-index.md). `horizon-launcher` is the reference implementation. Proposed in
+[the registry index](../modding/src/reference/registry-index.md). `horizon-launcher` is the reference implementation. Proposed in
 horizon-rust/horizon#10562.
 
 ## Overview
@@ -67,7 +67,7 @@ specifies. A launcher that installs from the index makes the same ones:
    version signed with another key is refused. With no key, say the project is unsigned.
 4. **Revoked.** A file in `revoked[]` (by `sha256`, or every version of an `id` without one) isn't installed. An
    installed copy is turned off (`mod.<id>:false`, or out of `resourcePacks`), and the player is told the reason.
-5. **What the file says.** Its manifest matches the entry (id, version, API), as mod-index.md lists for each kind.
+5. **What the file says.** Its manifest matches the entry (id, version, API), as the registry index lists for each kind.
 
 ## Stability
 

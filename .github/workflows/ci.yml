@@ -481,7 +481,7 @@ jobs:
       # cargo test --locked, not nextest: nextest's process per test reloads each binary's shared tables for every test, and on
       # these 4-core runners it was no faster (#4978).
       # Every event tests the whole workspace, pull requests included. A pull request used to test only its crates and
-      # their dependents (`-p`, tools/ci/test_scope.py), but Cargo resolves features for the packages selected: `-p
+      # their dependents (`-p`, tools/ci/scope.py), but Cargo resolves features for the packages selected: `-p
       # horizon-core` builds libc, serde, syn and proc-macro2 with other features than `--workspace`, so a scoped run
       # rebuilt its whole selection from the bottom and never reused main's build in the build folder. With the folder
       # warm, the workspace build costs only what changed; running every test costs ~35 s (#18025's cold run: unit

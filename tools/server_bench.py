@@ -56,8 +56,10 @@ warm-up. The points come from `--seed`, so every run and every server gets the s
 `--pumpkin`: a black box, nothing of it is read or shipped. A first start in a scratch folder (on 127.0.0.1
 only, without telemetry) writes its default configuration; every run gets that file with the same settings
 as the others (seed, view and simulation distance 10, creative, offline, no encryption, 127.0.0.1) and
-Pumpkin's Bedrock and LAN listeners, query, plugins and telemetry off. docs/performance/server-benchmarks.md
-has the five-way comparison and its commands.
+Pumpkin's Bedrock and LAN listeners, query, plugins and telemetry off; `--pumpkin-config` appends your own TOML
+on top if a release names a key differently. `--pre-generated DIR` copies a finished world into every run as
+`world`, so runs repeat on the same terrain. docs/performance/server-benchmarks.md has the five-way comparison
+and its commands.
 """
 
 import argparse
@@ -583,8 +585,11 @@ def server_command(kind, directory, args):
         if args.pumpkin_files is None:
             args.pumpkin_files = pumpkin_defaults(args.pumpkin, directory.parent)
         for name, text in args.pumpkin_files.items():
+            written = pumpkin_config(text, args.port, args) if '[networking.java]' in text else text
+            if getattr(args, 'pumpkin_config', None) and '[networking.java]' in text:
+                written += '\n' + Path(args.pumpkin_config).read_text()
             (directory / name).parent.mkdir(parents=True, exist_ok=True)
-            (directory / name).write_text(pumpkin_config(text, args.port, args) if '[networking.java]' in text else text)
+            (directory / name).write_text(written)
         return [args.pumpkin]
     server = BIN / f'horizon-server{EXE}'
     subprocess.run([server, '--dir', directory, 'import', directory / 'server.properties'], check=True,
@@ -813,6 +818,8 @@ def run_once(kind, bots, behaviour, args, out):
     directory = out / name
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(parents=True)
+    if getattr(args, 'pre_generated', None):
+        shutil.copytree(args.pre_generated, directory / 'world')
     port = args.port = lab.free_port()
     props = dict(PROPERTIES, **{'server-port': str(port), 'level-seed': str(args.seed)})
     if args.ground:
@@ -1133,6 +1140,10 @@ def parse_args(argv=None):
     parser.add_argument('--bots-bin', default='', help='horizon-bots (on the --bots-via machine)')
     parser.add_argument('--connect', default='127.0.0.1', help='the address the bots reach the server at')
     parser.add_argument('--pumpkin', type=Path, default=None, help='the Pumpkin binary (--servers pumpkin)')
+    parser.add_argument('--pre-generated', type=Path, default=None,
+                        help='a finished world folder, copied into every run as `world`, so runs repeat on the same terrain')
+    parser.add_argument('--pumpkin-config', type=Path, default=None,
+                        help="extra TOML appended to Pumpkin's configuration on top of the benchmark's settings")
     parser.add_argument('--profile', nargs='?', const='', default=None, metavar='ARGS',
                         help="record Horizon's measure window with horizon-report (ARGS: its flags, as "
                              "--profile=--no-samples) and attach the run's record to the capture")
@@ -1145,6 +1156,10 @@ def parse_args(argv=None):
         parser.error('--spread is the side of the square in blocks, 0 (off) or more')
     if args.linger < 0:
         parser.error('--linger is seconds to measure after the bots leave, 0 (off) or more')
+    if args.pre_generated is not None and not args.pre_generated.is_dir():
+        parser.error(f'--pre-generated {args.pre_generated} is not a folder')
+    if args.pumpkin_config is not None and not args.pumpkin_config.is_file():
+        parser.error(f'--pumpkin-config {args.pumpkin_config} is not a file')
     return args
 
 
@@ -1172,7 +1187,10 @@ def main():
         'versions': versions(args.servers.split(',')),
         'settings': {**{k: v for k, v in vars(args).items() if k != 'pumpkin_files'}, 'out': str(args.out),
                      'pumpkin': str(args.pumpkin) if args.pumpkin else None,
-                     'capture': str(args.capture) if args.capture else None, 'properties': PROPERTIES},
+                     'capture': str(args.capture) if args.capture else None,
+                     'pre_generated': str(args.pre_generated) if getattr(args, 'pre_generated', None) else None,
+                     'pumpkin_config': str(args.pumpkin_config) if getattr(args, 'pumpkin_config', None) else None,
+                     'properties': PROPERTIES},
         'runs': runs,
         'work': work(runs),
     }

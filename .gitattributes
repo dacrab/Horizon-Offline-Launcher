@@ -17,6 +17,13 @@ crates/horizon-client/assets/horizon/lang/*.json merge=horizon-lang
 # The carried horizon-mixins patch is hashed into its tool's release tag: the same bytes on every OS.
 tools/mixins/*.patch text eol=lf
 
+# First-party text files committed with CRLF by mistake: normalize to LF (vendored third_party/ stays with its sync).
+crates/horizon-theme/fonts/OFL-PixelifySans.txt text eol=lf
+docs/modpacks/atm10-mods.csv text eol=lf
+docs/performance/tracker-send-results.csv text eol=lf
+tools/pad_glyphs/gen.py text eol=lf
+tools/pad_glyphs/glyphlib.py text eol=lf
+
 # Append-only inventory/ledger tables: independent rows merge without false conflicts (CI still checks syntax and duplicates).
 tools/ci/ignored-tests/*.txt merge=union
 docs/paper-ledger.md merge=union

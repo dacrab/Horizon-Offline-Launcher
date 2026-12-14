@@ -8,7 +8,7 @@
 Every kind can be submitted, every project has a real page (description, categories, tags, icon, screenshots), and
 installed projects update themselves. Asked by Ludovic on 2026-11-05. This note fixes the schema, the kinds, where
 the launcher installs each one, the category lists and the rollout. The format itself stays in
-[docs/api/mod-index.md](../api/mod-index.md), updated by the PRs that change it.
+[the registry index](../modding/src/reference/registry-index.md), updated by the PRs that change it.
 
 ## Kinds
 
@@ -96,7 +96,7 @@ and show the kind's list as filters.
 The `cargo horizon-mod` pinned by horizon-mods (`HORIZON_REV`) refuses unknown entry fields (#9688), so:
 
 1. horizon: the new fields as optional (serde defaults), the two kinds, the checks of what is present, the category
-   lists and docs/api/mod-index.md. Nothing is required yet.
+   lists and the registry index. Nothing is required yet.
 2. horizon-mods: `gh variable set HORIZON_REV` to that merge.
 3. In parallel: the service (uploads, Edit project), the site (form, pages, filters, screenshots), the launcher
    (kinds, filters, screenshots, auto-update), and the backfill of every existing entry (description, categories,

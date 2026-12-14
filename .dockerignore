@@ -4,5 +4,4 @@ target/
 .local/
 **/node_modules/
 benchmarks/
-packs/
 mods/

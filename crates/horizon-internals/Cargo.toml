@@ -3,6 +3,7 @@ name = "horizon-internals"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
+description = "A native mod's declared game internals (replaced by a generated facade at mixin-build time)"
 
 [lib]
 name = "internals"

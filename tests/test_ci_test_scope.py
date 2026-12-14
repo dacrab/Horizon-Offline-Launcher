@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from tools.ci.test_scope import NOT_READS, READERS, SCANNED, Workspace, cargo_metadata, flags, reads, under
+from tools.ci.scope import NOT_READS, READERS, SCANNED, Workspace, cargo_metadata, flags, reads, under
 
 
 def package(name, folder, *dependencies, source=None):
@@ -42,7 +42,7 @@ class SelectionTests(unittest.TestCase):
 
     def test_a_change_outside_every_package_runs_everything(self):
         for path in ["Cargo.lock", "Cargo.toml", ".cargo/config.toml", "clippy.toml", ".github/workflows/ci.yml",
-                     ".github/PULL_REQUEST_TEMPLATE.md", "tools/ci/test_scope.py", "tools/pr_ready.py",
+                     ".github/PULL_REQUEST_TEMPLATE.md", "tools/ci/scope.py", "tools/pr_ready.py",
                      "native-hooks.json", "third_party/naga/src/lib.rs", "crates/not-a-member/src/lib.rs"]:
             with self.subTest(path=path):
                 self.assertIsNone(self.graph.scope(["crates/other/src/a.rs", path]))
@@ -101,7 +101,7 @@ class RealWorkspaceTests(unittest.TestCase):
                     continue
                 if not (listed if path == "." else any(under(path, entry) for entry in listed)):
                     missing.append(f"{name} reads {path} ({where})")
-        self.assertEqual(missing, [], "add each to READERS in tools/ci/test_scope.py, or to NOT_READS if it is no read")
+        self.assertEqual(missing, [], "add each to READERS in tools/ci/scope.py, or to NOT_READS if it is no read")
 
     def test_the_scan_finds_the_reads_the_table_was_built_from(self):
         found = reads(self.workspace)

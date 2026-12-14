@@ -16,6 +16,7 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 - [Scoped source reviews](security-reviews.md): JSON records in `docs/security-reviews/` capturing what a reviewer inspected at a specific commit and file hash.
 - [Build times](build-times.md): `tools/build_times.py` measures cold and incremental builds per crate and the critical path, writes a JSON report and a table, and compares two reports; the first numbers, Windows and Linux.
 - [Known issues](known-issues.md): player-facing issues listed in each game release and removed as pull requests fix them.
+- [GitLab period credits](gitlab-period-credits.md): the contributors whose commits landed during the 2026-11-30 to 2026-12-10 GitLab period.
 
 ## Client, graphics and features
 
@@ -115,6 +116,7 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 
 ## Design notes
 
+- [Design notes index](design/README.md): every working note in `design/` and `design/mod-api/` (the pages below are the current shortlist).
 - [Design system](design-system.md): shared tokens and interface rules for the launcher, website and Horizon-only game overlays.
 - [HUD kit](ui-kit.md): the pieces Horizon's own HUD overlays share: `Room`, which keeps the controller notice and splitscreen's join strip below the boss bars, and `Plate`, the box behind their text.
 - [Linear light for HDR and shader packs](design/hdr-linear-light.md): the proposed shader API 0.2 colour contract and frame format for HDR output.

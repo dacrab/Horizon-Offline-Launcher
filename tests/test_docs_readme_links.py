@@ -19,6 +19,12 @@ class DocsReadmeLinksTests(unittest.TestCase):
             with self.subTest(target=target):
                 self.assertTrue((README.parent / target).exists(), target)
 
+    def test_every_top_level_doc_is_linked(self):
+        linked = {Path(target).name for target in self.targets()}
+        for doc in sorted((ROOT / "docs").glob("*.md")):
+            if doc.name != "README.md":
+                self.assertIn(doc.name, linked, doc.name)
+
 
 if __name__ == "__main__":
     unittest.main()

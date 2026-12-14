@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from tools.server_bench import drain, engine_memory, parse_args, spread, spread_points, worker_utilization
 from tools.server_bench import (DONE, PERF, PUMPKIN_READY, RUN_RECORD, TICK_AVERAGE, TICK_PERCENTILES, finish_profile,
-                                pumpkin_config, report_line, start_profile, work)
+                                pumpkin_config, report_line, server_command, start_profile, work)
 
 
 def run(server, bots, sent, new, waited=0.0, behaviour="mixed"):
@@ -182,6 +182,37 @@ address = "0.0.0.0:25565"
         config = tomllib.loads(pumpkin_config(minimal, 25599, SimpleNamespace(seed=12345)))
         self.assertEqual(config['networking']['java']['address'], '127.0.0.1:25599')
         self.assertEqual(config['telemetry'], {'enabled': False, 'endpoint': ''})
+
+
+class PumpkinExtraConfigTests(unittest.TestCase):
+    def test_pumpkin_config_file_is_appended_after_the_benchmark_settings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            extra = Path(tmp) / 'extra.toml'
+            extra.write_text('[bench_extra]\nanswer = 42\n')
+            run = Path(tmp) / 'run'
+            run.mkdir()
+            args = SimpleNamespace(heap='2g', pumpkin=Path('pumpkin'), pumpkin_files={'pumpkin.toml': PUMPKIN_DEFAULTS},
+                                   port=25599, seed=12345, pumpkin_config=extra)
+            self.assertEqual(server_command('pumpkin', run, args), [Path('pumpkin')])
+            config = tomllib.loads((run / 'pumpkin.toml').read_text())
+            self.assertEqual(config['networking']['java']['address'], '127.0.0.1:25599')
+            self.assertEqual(config['bench_extra'], {'answer': 42})
+
+    def test_pre_generated_and_pumpkin_config_default_off_and_must_exist(self):
+        args = parse_args([])
+        self.assertIsNone(args.pre_generated)
+        self.assertIsNone(args.pumpkin_config)
+        with tempfile.TemporaryDirectory() as tmp:
+            world = Path(tmp) / 'world'
+            world.mkdir()
+            extra = Path(tmp) / 'extra.toml'
+            extra.write_text('')
+            args = parse_args(['--pre-generated', str(world), '--pumpkin-config', str(extra)])
+            self.assertEqual((args.pre_generated, args.pumpkin_config), (world, extra))
+        with self.assertRaises(SystemExit):
+            parse_args(['--pre-generated', 'no-such-world'])
+        with self.assertRaises(SystemExit):
+            parse_args(['--pumpkin-config', 'no-such-file.toml'])
 
 
 class FakeServer:

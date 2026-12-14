@@ -2,7 +2,7 @@
 """Check only what this branch changed: rustfmt, clippy and tests of the changed crates and their dependents.
 
 Compares the working tree (committed, uncommitted and untracked files) with the merge-base against the base branch and
-uses tools/ci/test_scope.py's crate selection (CI's verify tests the whole workspace instead: its build folder
+uses tools/ci/scope.py's crate selection (CI's verify tests the whole workspace instead: its build folder
 holds main's workspace build, which a `-p` selection would not reuse). A change outside every crate, such as Cargo.lock, .cargo/ or
 .github/, selects the whole workspace. The launcher is its own workspace: tools/pr_ready.py checks it.
 """
@@ -15,7 +15,7 @@ from pathlib import Path
 
 # The repository root, appended so a script run finds `tools` without shadowing anything already importable.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
-from tools.ci import rust_changes, test_scope  # noqa: E402
+from tools.ci import rust_changes, scope  # noqa: E402
 
 
 def git(*arguments):
@@ -64,7 +64,7 @@ def main():
     if not rust_changes.needs_rust(paths):
         print("No Rust change: nothing to check.")
         return 0
-    commands, why = plan(test_scope.Workspace(test_scope.cargo_metadata()), paths)
+    commands, why = plan(scope.Workspace(scope.cargo_metadata()), paths)
     print(f"{len(paths)} files changed since {merge_base[:9]}")
     print("\n".join(why))
     for command in commands:

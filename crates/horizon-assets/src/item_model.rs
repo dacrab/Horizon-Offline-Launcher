@@ -271,18 +271,7 @@ fn list(v: &Value) -> Result<&Vec<Value>> {
 }
 /// `Identifier.CODEC`: a lowercase `namespace:path`, defaulting the namespace.
 pub fn identifier(name: &str) -> Result<String> {
-    let (namespace, path) = match name.split_once(':') {
-        Some((n, p)) => (if n.is_empty() { "minecraft" } else { n }, p),
-        None => ("minecraft", name),
-    };
-    let valid = |c: u8| c.is_ascii_lowercase() || c.is_ascii_digit() || b"_.-".contains(&c);
-    if path.contains(':')
-        || !namespace.bytes().all(valid)
-        || !path.bytes().all(|c| valid(c) || c == b'/')
-    {
-        return Err(err("invalid resource identifier"));
-    }
-    Ok(format!("{namespace}:{path}"))
+    crate::json::identifier(name)
 }
 /// Whether `name` is already a canonical `namespace:path` identifier (so [`identifier`] would
 /// return `Ok(name.to_owned())` without allocation).

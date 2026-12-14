@@ -10,6 +10,8 @@ members = [
     "crates/horizon-mod-host",
     "crates/horizon-game",
     "crates/horizon-official",
+    "crates/horizon-official-servers",
+    "crates/horizon-discord",
     "crates/horizon-heartbeat",
     "crates/horizon-name-tag",
     "crates/horizon-pregen",

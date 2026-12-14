@@ -618,6 +618,10 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
         Step("Export lists", "python3 tools/hotspots/check_lists.py", where="here"),
         # tools/hotspots/check_stand_ins.py: test stand-ins keep up with the hooks and traits they mirror.
         Step("Test stand-ins", "python3 tools/hotspots/check_stand_ins.py", where="here"),
+        # tools/hotspots/check_wire_loopback.py: the wire-loopback test root gains no module line and no test.
+        Step("Wire loopback root", f"python3 tools/hotspots/check_wire_loopback.py --base {shlex.quote(base)}", where="here"),
+        # tools/ci/check_api_boundary.py --source-only: no engine type in the mod API's public signatures.
+        Step("API boundary", "python3 tools/ci/check_api_boundary.py --source-only", where="here"),
         # Always, as in CI: some read the crates, the roadmap or the workflows.
         Step("Python tests", "python3 -m unittest discover -s tests", where="here", summary=unittest_passed),
         # CI's own scan (tools/ci/format_scan.py): cargo fmt, then the files no `mod` line reaches, by path.
@@ -800,6 +804,10 @@ def run_windows(steps, verbose, environment=None):
             command = [sys.executable, "tools/hotspots/check_lists.py"]
         elif step.name == "Test stand-ins":
             command = [sys.executable, "tools/hotspots/check_stand_ins.py"]
+        elif step.name == "Wire loopback root":
+            command = [sys.executable, "tools/hotspots/check_wire_loopback.py", *command[2:]]
+        elif step.name == "API boundary":
+            command = [sys.executable, "tools/ci/check_api_boundary.py", "--source-only"]
         elif step.name == "Python tests":
             command = [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
         elif step.name == "rustfmt":

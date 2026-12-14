@@ -2,7 +2,6 @@
 # .github/CODEOWNERS (council poll P35, 2026-11-10; keep the two in step) plus GitLab's CI files. MRs show these
 # owners as approvers; their approval becomes required once "code owner approval" is switched on for `main`.
 /.gitlab/                                @horizon-rust/council
-/.gitlab-ci.yml                          @horizon-rust/council
 /.github/                                @horizon-rust/council
 /tools/ci/                               @horizon-rust/council
 /tools/ci/ignored-tests/                 @horizon-rust/horizon-team

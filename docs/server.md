@@ -978,7 +978,7 @@ reproducible by anyone, and show the same gameplay on both sides.
   - Horizon sent each nearby `walk` bot 1.5–4 times as many chunks.
 
   Horizon sent 2–4 times the chunks per second in every multi-bot run.
-- **Equal-work run (2026-10-17,** `benchmarks/server-equal-work-2026-10-17/`, on the ThinkPad with the bots
+- **Equal-work run (2026-10-17,** on the ThinkPad with the bots
   on the Mac mini). Horizon now checks moves and paces chunks as vanilla does (arismoko/horizon#586), the bots wait for the
   chunk they stand in, an `--explore-speed` pass keeps both servers at the same rate, and vanilla runs with
   `gamerule locator_bar false` (Horizon had no locator bar when this ran; since arismoko/horizon#692, merged the same day,
@@ -994,7 +994,7 @@ reproducible by anyone, and show the same gameplay on both sides.
   and every packet woke its connection's writer thread (arismoko/horizon#649). Together they took the 50-bot walking tick
   from 281 ms to 31 ms. At 25 walking bots most of what remains is the engine's streaming and block entity
   ticks, both of which grow with players (the README has the profile).
-- **Mixed bots, as installed (2026-10-18,** `benchmarks/server-mixed-2026-10-18/`, the first published
+- **Mixed bots, as installed (2026-10-18,** the first published
   run for the working version). It used the v2026.10.18.15 release as `install.sh` installs it, against
   vanilla 26.3, with 1, 10, 25 and 50 `mixed` bots and vanilla's default game rules on both (Horizon has
   the locator bar now). The servers ran on the ThinkPad and the bots on the Mac mini. Results:
@@ -1004,7 +1004,7 @@ reproducible by anyone, and show the same gameplay on both sides.
     24.0 against 31.6) and longer with 50 (35.2 against 29.7). Its P99 was lower at every count.
   - Horizon also did more work: it kept up with the exploring bots, so it generated 1.9 to 2.9 times
     the new terrain a second.
-- **Mixed bots, equal work (2026-10-18,** `benchmarks/server-equal-mixed-2026-10-18/`). This is the same
+- **Mixed bots, equal work (2026-10-18).** This is the same
   run with the load made equal. The explore bots fly at 0.8 blocks a second, so every bot follows the same
   path on both servers and none waits for terrain. A 300-second warm-up lets both finish the bots' first
   views before the measurement. `server_bench.py` now prints a work table that compares each count's chunks
@@ -1049,9 +1049,8 @@ vanilla.
 2. `install.sh` and `install.ps1`, the Dockerfile, systemd and launchd units, `service install`, and the server
    archive in the release.
 3. The web panel MVP: status, live TPS/MSPT/RAM/CPU, players, console, backups and login links.
-4. `horizon-bots` and `tools/server_bench.py`, with a first run against vanilla (1/10/25/50 bots, `mixed`)
-   published in `benchmarks/`: done, `benchmarks/server-mixed-2026-10-18/`, and with equal work
-   `benchmarks/server-equal-mixed-2026-10-18/` (section 9).
+4. `horizon-bots` and `tools/server_bench.py`, with a first run against vanilla (1/10/25/50 bots, `mixed`),
+   published in `benchmarks/` (section 9).
 5. Small engine fixes found on the way: logging refused logins (vanilla's lines).
 
 **Where it stands (2026-10-16):** items 1 to 4 are built and in review (section 11). What's left for the 23rd:

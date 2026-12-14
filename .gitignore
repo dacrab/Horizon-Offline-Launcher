@@ -2,7 +2,22 @@
 /target/
 **/__pycache__/
 *.py[cod]
-/.venv/
+.venv/
+*.log
+*.bak
+*.orig
+*~
+*.swp
+*.swo
+.env
+.env.*.local
+**/target/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+.idea/
+.vscode/
 # Downloaded/decompiled game content and private profiling artifacts.
 *.jar
 *.class
@@ -36,6 +51,8 @@
 /crates/horizon-client/horizon-player.txt
 /crash-reports/
 /debug/
+/ctl.sock
+/.claude/worktrees/
 
 # Release-only compiled original exporter bundle.
 /exporters/

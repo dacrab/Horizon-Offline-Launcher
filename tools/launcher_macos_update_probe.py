@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Opt-in macOS updater regression, compiling the EXACT product module without GPUI.
 
-    python3 tools/test_launcher_macos_update.py --run
-    python3 tools/test_launcher_macos_update.py --run --keychain
+    python3 tools/launcher_macos_update_probe.py --run
+    python3 tools/launcher_macos_update_probe.py --run --keychain
 
 Requires an approved build window, cached lockfile dependencies and macOS developer tools.
 Without --run, only prints this help. --run tests filesystem/query/signature seams; adding
