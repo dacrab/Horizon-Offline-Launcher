@@ -21,7 +21,7 @@
         "dead_code": 1
       },
       "oversized_files": {
-        "crates/horizon-assets/src/item_model.rs": 2310
+        "crates/horizon-assets/src/item_model.rs": 2299
       }
     },
     "horizon-bench": {
@@ -292,7 +292,7 @@
         "clippy::too_many_arguments": 90,
         "clippy::too_many_lines": 3,
         "clippy::type_complexity": 5,
-        "dead_code": 25,
+        "dead_code": 21,
         "unused_imports": 1
       },
       "ignored_daily_tests": 112,
@@ -350,7 +350,7 @@
         "crates/horizon-client-render/src/options_ui.rs": 9217,
         "crates/horizon-client-render/src/pack_screen.rs": 2604,
         "crates/horizon-client-render/src/packs.rs": 3187,
-        "crates/horizon-client-render/src/particles.rs": 5349,
+        "crates/horizon-client-render/src/particles.rs": 5320,
         "crates/horizon-client-render/src/particles/polytone.rs": 1614,
         "crates/horizon-client-render/src/particles/tests.rs": 1946,
         "crates/horizon-client-render/src/post_chain.rs": 2678,
@@ -753,7 +753,7 @@
       "ignored_tests": 15,
       "oversized_files": {
         "launcher/scenery/src/scene.rs": 1696,
-        "launcher/src/account.rs": 3050,
+        "launcher/src/account.rs": 3046,
         "launcher/src/account/tests.rs": 3153,
         "launcher/src/backend.rs": 9407,
         "launcher/src/browser/horizon/tests.rs": 2243,

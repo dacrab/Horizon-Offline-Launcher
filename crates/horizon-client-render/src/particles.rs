@@ -1066,12 +1066,6 @@ impl<'a> ParticleLevel<'a> {
         let s = self.facts.get(state);
         (s.fluid, s.fluid_level == 8 && !s.fluid_falling)
     }
-    /// `getCollisionShape(...).max(Y, x, z)` for cached shapes.
-    #[allow(dead_code)]
-    #[inline]
-    fn collision_top(&self, b: [i32; 3], fx: f64, fz: f64) -> f64 {
-        self.collision_top_of(self.block(b[0], b[1], b[2]), fx, fz)
-    }
     /// `getCollisionShape(...).max(Y, x, z)` for cached shapes of `state`.
     #[inline]
     fn collision_top_of(
@@ -1962,12 +1956,6 @@ impl ParticleEngine {
             }),
         }
     }
-    /// `SpriteSet.get(random)`.
-    #[allow(dead_code)]
-    #[inline]
-    fn sprite_from_set(&mut self, ty: ParticleType) -> Sprite {
-        self.sprite_from_set_index(self.set_of(ty))
-    }
     /// `SpriteSet.get(random)` from an already-resolved sprite set index.
     #[inline]
     fn sprite_from_set_index(&mut self, set: Option<u32>) -> Sprite {
@@ -1987,12 +1975,6 @@ impl ParticleEngine {
     #[inline]
     fn set_of(&self, ty: ParticleType) -> Option<u32> {
         self.sets.get(&ty).copied()
-    }
-    #[allow(dead_code)]
-    fn first(&self, ty: ParticleType) -> Sprite {
-        self.set_of(ty).map_or(Sprite::Index(u32::MAX), |s| {
-            Sprite::Index(self.set_sprites[s as usize][0])
-        })
     }
     /// `SingleQuadParticle.setSpriteFromAge`.
     fn sprite_from_age(&self, p: &mut Particle) {
@@ -4666,17 +4648,6 @@ impl ParticleEngine {
             light_at,
             out,
         );
-    }
-
-    /// Every live particle in draw order: the built-in group's, then each registered group's in
-    /// registration order, with the blend that group sets (none for the built-in group).
-    #[allow(dead_code)]
-    fn drawn(&self) -> impl Iterator<Item = (&Particle, Option<ParticleBlend>)> {
-        self.particles.iter().map(|p| (p, None)).chain(
-            self.groups
-                .iter()
-                .flat_map(|g| g.particles.iter().map(|p| (p, Some(g.blend)))),
-        )
     }
 
     #[allow(clippy::too_many_lines)]
