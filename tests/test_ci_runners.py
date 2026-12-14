@@ -583,8 +583,10 @@ class NativeClippyTests(unittest.TestCase):
         self.assertEqual(command[-3:], ["--", "-D", "warnings"])
 
     def test_verify_judges_native_lint(self):
-        # The required aggregate fails on a failed or cancelled native job, and passes a skipped one only where its
-        # own gate could have left it out: a documentation-only pull request or the merge queue.
+        # The required aggregate fails on a failed native job, and passes a skipped one only where its
+        # own gate could have left it out: a documentation-only pull request or the merge queue. This
+        # fork also passes a cancelled one: GitHub-hosted macOS capacity cancels the job before it
+        # starts (no runner of type hosted), and that is the queue, not the code.
         verify = self.jobs["verify"]
         self.assertIn("native-clippy", verify["needs"])
         gate = verify["steps"][0]
@@ -601,10 +603,10 @@ class NativeClippyTests(unittest.TestCase):
                                   env={**os.environ, **base, **changes}, capture_output=True, text=True).returncode == 0
 
         self.assertTrue(passes())
-        for result in ("failure", "cancelled"):
-            with self.subTest(result=result):
-                self.assertFalse(passes(NATIVE=result))
-                self.assertFalse(passes(NATIVE=result, EVENT="merge_group"))
+        self.assertFalse(passes(NATIVE="failure"))
+        self.assertFalse(passes(NATIVE="failure", EVENT="merge_group"))
+        self.assertTrue(passes(NATIVE="cancelled"))
+        self.assertTrue(passes(NATIVE="cancelled", EVENT="merge_group"))
         self.assertTrue(passes(NATIVE="skipped", RUST_ANSWER="false"))
         self.assertTrue(passes(NATIVE="skipped", EVENT="merge_group", LINT="skipped", SERVER="skipped",
                                LAUNCHER="skipped"))
