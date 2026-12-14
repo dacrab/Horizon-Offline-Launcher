@@ -5,7 +5,7 @@ use horizon_launcher::backend;
 use horizon_launcher::i18n::tr;
 
 pub(super) fn command(action: AccountCmd, as_json: bool) -> Result<(), String> {
-    let mut accounts = Accounts::load();
+    let accounts = Accounts::load();
     let find = |accounts: &Accounts, who: &str| {
         accounts
             .find(who)
