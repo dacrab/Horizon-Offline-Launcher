@@ -859,16 +859,6 @@ class CompileLockTests(unittest.TestCase):
         def load(name):
             return yaml.safe_load((ROOT / ".github/workflows" / name).read_text(encoding="utf-8"))
         # The game's builds run on GitHub's runners since the Mac mini left (2026-12), where no turn is taken.
-        main = load("parity-main.yml")["jobs"]["parity-main"]
-        # 20 min of waiting and the 240 min prebuild limit (tools/parity.py) leave setup and the harnesses 100.
-        self.assertEqual(main["timeout-minutes"], 360)
-        self.assertEqual(main["env"]["HORIZON_COMPILE_LOCK_ROLE"], "main")
-        harnesses = next(step for step in main["steps"] if step.get("id") == "harnesses")
-        self.assertIn("\nexec python3 tools/parity.py --changed", harnesses["run"])
-        verdict = next(step for step in main["steps"] if "verdict" in step.get("run", ""))
-        self.assertEqual(verdict["env"]["HORIZON_COMPILE_LOCK_ROLE"], "off")
-        parity = [step.get("run", "") for step in load("parity.yml")["jobs"]["parity"]["steps"]]
-        self.assertEqual(len([run for run in parity if run.startswith("exec python3 tools/parity.py")]), 2)
         # The launcher builds both targets in one turn on the Mac mini, before running the tests.
         # GitHub-hosted Mac jobs use separate build and test steps.
         launcher = load("launcher.yml")["jobs"]["build"]

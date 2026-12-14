@@ -43,7 +43,7 @@ class OfflineLauncherWorkflow(unittest.TestCase):
 
     def test_both_packages_are_built_and_published(self):
         linux = self.doc["jobs"]["linux-appimage"]
-        self.assertEqual(linux["runs-on"], "ubuntu-22.04")
+        self.assertEqual(linux["runs-on"], "ubuntu-24.04")
         linux_steps = "\n".join(str(step.get("run", "")) for step in linux["steps"])
         self.assertIn("packaging/linux/appimage.sh", linux_steps)
         windows = self.doc["jobs"]["windows-setup"]
