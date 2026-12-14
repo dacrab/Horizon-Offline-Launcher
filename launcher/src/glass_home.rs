@@ -590,8 +590,8 @@ impl Launcher {
                         }
                     } else if stop_pre_launch {
                         this.stop_pre_launch();
-                    } else if let Some(client) = &this.client {
-                        client.kill();
+                    } else {
+                        this.stop_client();
                     }
                     cx.notify();
                 }))
@@ -673,9 +673,7 @@ impl Launcher {
                         .rounded(px(radius::LARGE))
                         .cursor_pointer()
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            if let Some(client) = &this.client {
-                                client.kill();
-                            }
+                            this.stop_client();
                             cx.notify();
                         })),
                     glyph,
