@@ -6401,12 +6401,19 @@ pub fn {f}("
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
         let build = read(".github/workflows/game-build.yml");
-        let nightly = read(".github/workflows/nightly-build.yml");
-        for (os, arch, game, _launcher_asset) in PLATFORMS {
+        for (_, _, game, _) in PLATFORMS {
             assert!(
                 build.contains(&format!("asset: {game}")),
                 "game-build.yml builds no {game}"
             );
+        }
+        // This fork has no nightly release train, so nothing signs or publishes game builds;
+        // its own launcher release is offline-launcher-release.yml.
+        let Ok(nightly) = fs::read_to_string(repo.join(".github/workflows/nightly-build.yml"))
+        else {
+            return;
+        };
+        for (os, arch, game, _launcher_asset) in PLATFORMS {
             // Signed (SHA256SUMS), then published. Windows ARM64's and, for a snapshot, Intel
             // macOS's build may fail without holding the release, so both steps name them again.
             let named = nightly.matches(&format!("dist/{game}")).count();

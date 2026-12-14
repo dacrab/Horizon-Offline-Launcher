@@ -17,6 +17,21 @@ repository expecting official Horizon support.
 Everything else is the upstream project. The code is unchanged except for the
 fork-specific commits on `offline-accounts`.
 
+## Offline accounts
+
+A launcher account can be a name only: no sign-in, no token. It plays single-player and
+offline-mode servers as `OfflinePlayer:<name>` (vanilla's offline UUID). Add one in
+Settings → Account, or with `horizon-launcher account add-offline "Player One"`.
+
+Offline accounts use the default skin unless you drop `offline-skin.png` (64×64 or 64×32) and
+`offline-skin.txt` (`classic` or `slim`) in the launcher's data folder
+(`~/.local/share/horizon-launcher` on Linux); `offline-cape.png` in the same folder adds a cape.
+
+A launcher built from this fork has **no Microsoft sign-in** unless you register your own
+`HORIZON_MSA_CLIENT_ID` (see [docs/microsoft-account.md](docs/microsoft-account.md)). Download
+and prepare the game with an install you already own, or with `horizon-prepare`, before playing
+offline.
+
 ## What you need
 
 - Your own copy of **Minecraft: Java Edition 26.3**. This project ships no Minecraft

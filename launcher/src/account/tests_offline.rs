@@ -13,10 +13,10 @@ fn offline_accounts_validate_select_and_remove() {
         OfflineAccount::new("Notch").uuid(),
         "b50ad385829d3141a2167e7d7539ba7f"
     );
-    for name in ["", "has space", "ThisNameIsTooLong17", "été"] {
+    for name in ["", " padded", "padded ", "ThisNameIsTooLong17", "été"] {
         assert!(!valid_offline_name(name), "{name:?}");
     }
-    for name in ["A", "Builder_1", "xX-._xX"] {
+    for name in ["A", "Builder_1", "xX-._xX", "Player One"] {
         assert!(valid_offline_name(name), "{name:?}");
     }
 
@@ -37,7 +37,7 @@ fn offline_accounts_validate_select_and_remove() {
         .unwrap_err()
         .contains("already"));
     assert!(accounts
-        .add_offline("two words")
+        .add_offline("ThisNameIsTooLong17")
         .unwrap_err()
         .contains("16 characters"));
 
@@ -65,6 +65,35 @@ fn offline_accounts_validate_select_and_remove() {
     alone.add_offline("Solo").unwrap();
     assert!(!alone.has_owner(&store));
     assert!(alone.selected_offline().is_some());
+}
+
+#[test]
+fn offline_skin_and_cape_come_from_the_data_folder() {
+    let dir = std::env::temp_dir().join(format!("horizon-offline-assets-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    assert!(offline_assets_env(&dir).is_empty());
+    std::fs::write(dir.join("offline-skin.png"), b"png").unwrap();
+    std::fs::write(dir.join("offline-skin.txt"), "slim\n").unwrap();
+    assert_eq!(
+        offline_assets_env(&dir),
+        [
+            (
+                "HORIZON_OFFLINE_SKIN",
+                dir.join("offline-skin.png").to_string_lossy().into_owned()
+            ),
+            ("HORIZON_OFFLINE_SKIN_MODEL", "slim".to_owned()),
+        ]
+    );
+    std::fs::write(dir.join("offline-cape.png"), b"png").unwrap();
+    assert_eq!(
+        offline_assets_env(&dir).last(),
+        Some(&(
+            "HORIZON_OFFLINE_CAPE",
+            dir.join("offline-cape.png").to_string_lossy().into_owned()
+        ))
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

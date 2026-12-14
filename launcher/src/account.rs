@@ -2484,6 +2484,29 @@ pub fn launch(
     }
 }
 
+/// The skin, model and cape offline accounts play with, from `dir` (the launcher's data folder):
+/// `offline-skin.png` (a 64x64 or 64x32 skin), `offline-skin.txt` (`classic` or `slim`) and
+/// `offline-cape.png`. No file: the game's default skin, no cape.
+fn offline_assets_env(dir: &Path) -> Vec<(&'static str, String)> {
+    let mut env = Vec::new();
+    let skin = dir.join("offline-skin.png");
+    if skin.is_file() {
+        let model = std::fs::read_to_string(dir.join("offline-skin.txt"))
+            .map(|s| s.trim().to_ascii_lowercase())
+            .unwrap_or_default();
+        env.push(("HORIZON_OFFLINE_SKIN", skin.to_string_lossy().into_owned()));
+        env.push((
+            "HORIZON_OFFLINE_SKIN_MODEL",
+            if model == "slim" { "slim" } else { "classic" }.to_owned(),
+        ));
+    }
+    let cape = dir.join("offline-cape.png");
+    if cape.is_file() {
+        env.push(("HORIZON_OFFLINE_CAPE", cape.to_string_lossy().into_owned()));
+    }
+    env
+}
+
 /// The pass for a launch as the offline account `name`: no session, no network, no keychain —
 /// the game plays under the name alone (single-player and offline-mode servers). It owns
 /// nothing, so it never downloads the game from Mojang (that stays [`launch`]'s owner).
@@ -2842,6 +2865,10 @@ fn session_file(game_home: &Path, pass: Launch, env: Vec<(&'static str, String)>
         offline: pass.offline,
         ..GameSession::default()
     };
+    if out.name.is_some() {
+        out.env
+            .extend(offline_assets_env(&crate::backend::data_dir()));
+    }
     if let Some((account, secrets)) = pass.session {
         match write_launch_session_file(&game_home.join("sessions"), &account, &secrets) {
             Ok(file) => out.file = Some(file),

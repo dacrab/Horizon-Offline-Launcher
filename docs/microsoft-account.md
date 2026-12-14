@@ -4,6 +4,8 @@ Horizon signs players in with their Microsoft account in the launcher and joins 
 (authenticated) servers like vanilla 26.3 does. Alongside Microsoft accounts the launcher keeps
 offline accounts (a player name only, no sign-in): the selected offline account plays a prepared
 game as that name, on single-player and offline-mode servers, with no network and no keychain.
+Offline accounts cannot be splitscreen guests; splitscreen has its own instance-local offline
+profiles, and only Microsoft accounts come from the launcher.
 Downloading the game from Mojang and playing a Java Edition instance still need an account that
 owns Minecraft: Java Edition ([the owner gate](#the-owner-gate)). This note is the design, the
 status of each part and what Ludovic has to register.

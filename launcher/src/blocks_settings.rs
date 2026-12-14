@@ -792,7 +792,7 @@ impl Launcher {
             rows = rows.child(account_row(
                 Some(
                     self.profile_heads
-                        .draw(Some(&a.uuid()), 32., self.scale, &t),
+                        .draw(Some(&a.uuid_dashed()), 32., self.scale, &t),
                 ),
                 a.name.clone(),
                 Some(
@@ -903,12 +903,12 @@ impl Launcher {
             .items_center()
             .child(field)
             .child(
-                button("add-offline", "Add offline account", Kind::Secondary, &t).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                button("add-offline", "Add", Kind::Secondary, &t).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
                         this.add_offline_account();
                         cx.notify();
-                    }),
-                ),
+                    },
+                )),
             )
     }
 

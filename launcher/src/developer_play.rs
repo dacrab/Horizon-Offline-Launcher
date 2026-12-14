@@ -33,7 +33,8 @@ impl Launcher {
             }) = pass
             {
                 // An offline account owns nothing: only a Microsoft pass says an owner is here.
-                if name.is_none() {
+                let offline_account = name.is_some();
+                if !offline_account {
                     self.owner = Some(true);
                 }
                 if let Some(file) = file {
@@ -43,8 +44,8 @@ impl Launcher {
                     cmd.arg("--name").arg(name);
                 }
                 cmd.envs(env);
-                // Still play, offline, and say why.
-                if let Some(e) = offline {
+                // Still play, offline, and say why — a chosen offline account is not a problem.
+                if let Some(e) = offline.filter(|_| !offline_account) {
                     self.client_error = Some(format!("Playing offline: {e}"));
                 } else if let Some(e) = account::take_unsaved() {
                     self.client_error = Some(e);

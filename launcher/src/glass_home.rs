@@ -296,7 +296,7 @@ impl Launcher {
             )
     }
 
-    /// "You've played for 41 h 06 min! Last played today.", or how long it has run now; then
+    /// "Played for 41 h 06 min. Last played today.", or how long it has run now; then
     /// the players counts the launcher knows (not in the mockup).
     fn played_text(&self, cx: &mut Context<Self>) -> Div {
         let running_since = match self.selected_game_state() {
@@ -305,12 +305,12 @@ impl Launcher {
         };
         let line = match (running_since, self.selected_instance()) {
             (Some(since), _) => trf(
-                "Playing for {time} now. Have fun!",
+                "Playing for {time} now.",
                 &[("time", &instances::play_time(since.elapsed()))],
             ),
             (None, Some(i)) => match i.last_played {
                 Some(when) => trf(
-                    "You've played for {time}! Last played {when}.",
+                    "Played for {time}. Last played {when}.",
                     &[
                         ("time", &played_for(i.played)),
                         ("when", &last_played(when)),

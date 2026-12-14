@@ -23,6 +23,19 @@ impl OfflineAccount {
     pub fn uuid(&self) -> String {
         offline_uuid_hex(&self.name)
     }
+
+    /// The same UUID in the canonical dashed form, for display and heads.
+    pub fn uuid_dashed(&self) -> String {
+        let h = self.uuid();
+        format!(
+            "{}-{}-{}-{}-{}",
+            &h[..8],
+            &h[8..12],
+            &h[12..16],
+            &h[16..20],
+            &h[20..]
+        )
+    }
 }
 
 /// The offline UUID of `name` without dashes.
@@ -31,9 +44,12 @@ pub fn offline_uuid_hex(name: &str) -> String {
 }
 
 /// Whether `name` can be an offline account's name: vanilla's `StringUtil.isValidPlayerName`
-/// (1 to 16 characters, no spaces or control characters).
+/// (1 to 16 printable ASCII characters, spaces included), without the surrounding whitespace
+/// that a text field would otherwise keep.
 pub fn valid_offline_name(name: &str) -> bool {
-    (1..=16).contains(&name.chars().count()) && name.chars().all(|c| ('!'..='~').contains(&c))
+    (1..=16).contains(&name.chars().count())
+        && name.chars().all(|c| (' '..='~').contains(&c))
+        && name.trim() == name
 }
 
 /// Who plays: a signed-in Microsoft account, or an offline account.
@@ -111,8 +127,8 @@ impl Accounts {
     pub fn add_offline(&mut self, name: &str) -> Result<OfflineAccount, String> {
         if !valid_offline_name(name) {
             return Err(
-                "An offline name is 1 to 16 characters with no spaces: letters, digits and \
-                 symbols are fine."
+                "An offline name is 1 to 16 characters with no leading or trailing spaces: \
+                 letters, digits and symbols are fine."
                     .into(),
             );
         }
