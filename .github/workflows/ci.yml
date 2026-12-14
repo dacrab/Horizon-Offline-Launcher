@@ -65,8 +65,9 @@ jobs:
   # The Linux build parts print a load line (tools/ci/load_probe.sh) for choosing runner sizes.
   #
   # The Linux parts run on GitHub-hosted runners. The upstream repository sends them to Blacksmith and its own
-  # self-hosted runners instead; those labels and the sticky build disks are gone here, so each part starts cold
-  # (Swatinem/rust-cache is not used by these parts; the stickydisk steps below stay skipped on hosted runners).
+  # self-hosted runners instead; those labels and the sticky build disks are gone here, so each part starts cold.
+  # The long Rust test job restores a Swatinem cache (a cold workspace build on a 4-core runner outlasts the
+  # hosted VM and is preempted); the other parts stay cold and finish in minutes.
   # Which parts a change reaches, decided on the smallest runner before the Rust parts start: a part that starts only to
   # find nothing to do still bills a whole minute of its runner (433 of the launcher's 577 jobs on 2026-11-19, #18843).
   # Every Rust part waits for it, so each starts 10-16 s later; the decision itself takes under a second. Only the
@@ -430,6 +431,12 @@ jobs:
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
           echo "WGPU_BACKEND=dx12" >> "$GITHUB_ENV"
+      # A cold workspace build (the whole suite, doc tests included) outlasts a hosted 4-core VM and the runner is
+      # preempted mid-compile; the cache makes every run after the first one short.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.environment == 'github-hosted'
+        with:
+          shared-key: verify-test
       - name: Mount the build folder
         if: startsWith(runner.name, 'blacksmith-')
         uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
