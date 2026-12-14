@@ -117,6 +117,9 @@ fn offline_accounts_are_added_listed_selected_and_removed() {
     assert!(!out.status.success(), "{}", text(&out));
     let out = run(&["account", "remove", "has space"]);
     assert!(out.status.success(), "{}", text(&out));
+    // Adding a name selects it; removing it leaves none, so pick Builder_1 again.
+    let out = run(&["account", "select", "Builder_1"]);
+    assert!(out.status.success(), "{}", text(&out));
     let out = run(&["--json", "account", "list"]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");
