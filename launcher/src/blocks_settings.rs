@@ -660,6 +660,10 @@ impl Launcher {
                 selected.as_ref() == Some(&a.uuid) && self.accounts.selected_offline().is_none();
             let uuid = a.uuid.clone();
             let mut actions = div().flex().gap(px(4.));
+            // No "Play offline" button: clearing the selection means the first
+            // account (see `launch_for_game`), so it played online as that
+            // account — and the launcher does not offer offline play on its own
+            // (docs/microsoft-account.md). The playing row needs no action here.
             if !plays {
                 let uuid = uuid.clone();
                 actions = actions.child(
