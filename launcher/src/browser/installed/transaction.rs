@@ -136,7 +136,15 @@ fn claim_move(from: &Path, to: &Path) -> io::Result<()> {
         fs::remove_dir(from)
     } else if meta.is_file() {
         fs::hard_link(from, to)?;
-        fs::remove_file(from)
+        // The link is claimed; if `from` cannot be removed (its folder is
+        // read-only), undo the claim so the move simply did not happen:
+        // recovery reads a leftover backup beside a present original as a
+        // move that succeeded and then fails restoring onto it.
+        if let Err(e) = fs::remove_file(from) {
+            let _ = fs::remove_file(to);
+            return Err(e);
+        }
+        Ok(())
     } else {
         Err(ErrorKind::InvalidData.into())
     }
