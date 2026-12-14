@@ -51,8 +51,10 @@ const STAR_WARM: u32 = 0xfff3e4;
 const MARGIN: i32 = 20;
 /// The mockup's sun: right of centre, a little bigger and higher (`wideSun`), on wide windows.
 const WIDE_SUN: (f64, f64, f64) = (0.72, 1.1, 0.1);
-/// The website draws a frame when 31 ms have passed since the last.
-const TICK: Duration = Duration::from_millis(31);
+/// The scene moves a few quads a frame; 15 fps keeps the clouds and fireflies drifting while
+/// cutting the idle cost of a focused launcher roughly in half (the website's 31 ms is for a
+/// browser tab that can be left behind).
+const TICK: Duration = Duration::from_millis(66);
 /// How long the scene keeps moving after the window loses focus.
 const UNFOCUSED: Duration = Duration::from_secs(10);
 

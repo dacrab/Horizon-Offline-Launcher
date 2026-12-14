@@ -327,10 +327,12 @@ impl Launcher {
             },
             (None, None) => String::new(),
         };
+        // The personal line leads; the live counts after it are quieter links.
         let link = |id: &'static str, label: String| {
             div()
                 .id(id)
                 .cursor_pointer()
+                .text_color(white(ink::NOTE))
                 .hover(|s| s.text_color(white(ink::FULL)))
                 .child(label)
         };
@@ -1179,7 +1181,7 @@ impl Launcher {
             .pl(px(48.))
             .pr(px(pr))
             .rounded(px(radius::LARGE))
-            .bg(white(if focused { 0.09 } else { 0.06 }))
+            .bg(white(if focused { 0.10 } else { 0.08 }))
             .border_1()
             .border_color(if focused {
                 ui::color(ui::look().accent_soft).opacity(0.7)
