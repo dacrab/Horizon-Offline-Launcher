@@ -25,7 +25,8 @@ permissions:
 jobs:
   paths:
     name: l10n (changed paths)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       # The verdict below is a check run of its own, on the branch's commit.

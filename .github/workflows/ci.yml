@@ -148,22 +148,14 @@ jobs:
           # A push reads every historical table's bytes (`--history`, #17605). Without them in the clone, git fetches
           # each one on its own, which takes over 30 minutes; the full clone reads them in about 7.
           filter: ${{ github.event_name != 'push' && 'blob:none' || '' }}
+          persist-credentials: false
       # The merge queue merges with merge commits and main moves to the exact commit its merge_group run verified, so
       # that commit's push run would repeat a finished, green verify. Only a green merge_group run of this very commit
       # counts; an admin merge never had one, and an API error counts as not tested, so the push then verifies in full.
       - name: Did the merge queue already verify this commit?
         id: queued
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          tested=false
-          if n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$SHA&status=success&per_page=1" --jq .total_count 2>/dev/null) && [ "${n:-0}" -ge 1 ]; then
-            tested=true
-          fi
-          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/merge-queued
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: startsWith(runner.name, 'blacksmith-')
         with:
@@ -187,6 +179,16 @@ jobs:
             fi
             python tools/check_public_tree.py --history
           fi
+      # actionlint catches expression and syntax mistakes the vendored YAML parser's structural check cannot.
+      # Its version predates Blacksmith's `cache-mode` and GitHub's 2026 `concurrency.queue`, so those are ignored.
+      - name: Lint the workflows
+        run: |
+          version=1.7.12
+          curl -fsSLo "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_linux_amd64.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck= -ignore 'unexpected key "(cache-mode|queue)"'
       # Some Python tests compile Rust with a bare `rustc` (GitHub's image has a default toolchain, our runners' own
       # rustup homes may not), and the GPU tests find no adapter, so they return early. Our runners have Mesa's software
       # Vulkan for parity and Blacksmith's image Mesa's llvmpipe, on which the GPU tests fail; a backend Linux lacks keeps
@@ -246,19 +248,11 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
       - name: Did the merge queue already verify this commit?
         id: queued
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          tested=false
-          if n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$SHA&status=success&per_page=1" --jq .total_count 2>/dev/null) && [ "${n:-0}" -ge 1 ]; then
-            tested=true
-          fi
-          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/merge-queued
       - name: Install Rust toolchain and the ALSA and udev headers the client links against
         env:
           HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
@@ -341,6 +335,7 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
       - name: Install Rust toolchain
         env:
           HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
@@ -378,19 +373,11 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
       - name: Did the merge queue already verify this commit?
         id: queued
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          tested=false
-          if n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$SHA&status=success&per_page=1" --jq .total_count 2>/dev/null) && [ "${n:-0}" -ge 1 ]; then
-            tested=true
-          fi
-          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/merge-queued
       - name: Install Rust and the headers GPUI links against
         env:
           HOSTED: ${{ startsWith(runner.name, 'blacksmith-') }}
@@ -435,19 +422,11 @@ jobs:
         with:
           fetch-depth: 0
           filter: blob:none
+          persist-credentials: false
       - name: Did the merge queue already verify this commit?
         id: queued
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        run: |
-          tested=false
-          if n=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=merge_group&head_sha=$SHA&status=success&per_page=1" --jq .total_count 2>/dev/null) && [ "${n:-0}" -ge 1 ]; then
-            tested=true
-          fi
-          echo "tested=$tested" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/merge-queued
       # Before the next step, so that the toolchain downloads beside apt and the next step finds it installed.
       - name: Install Rust toolchain, the ALSA and udev headers the client links against, and the mold linker
         env:
@@ -919,6 +898,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     # A git diff of this repository's own branch: one of our small runners (horizon-light, docs/ci-runners.md).
     runs-on: ${{ vars.SELF_HOSTED_CI != 'off' && fromJSON('["self-hosted", "linux", "horizon-light"]') || 'blacksmith-2vcpu-ubuntu-2404' }}
+    timeout-minutes: 5
     outputs:
       run: ${{ steps.scope.outputs.run }}
     steps:
@@ -955,6 +935,7 @@ jobs:
   jfr-analysis:
     if: github.event_name == 'workflow_dispatch' && inputs.jfr
     runs-on: [self-hosted, linux, horizon-game]
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
