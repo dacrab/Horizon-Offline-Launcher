@@ -105,8 +105,18 @@ fn offline_accounts_are_added_listed_selected_and_removed() {
         "{}",
         text(&out)
     );
+    // Vanilla's player names may hold spaces; an over-long one is refused.
     let out = run(&["account", "add-offline", "has space"]);
+    assert!(out.status.success(), "{}", text(&out));
+    assert!(
+        text(&out).contains("Added offline account has space"),
+        "{}",
+        text(&out)
+    );
+    let out = run(&["account", "add-offline", "ThisNameIsTooLong17"]);
     assert!(!out.status.success(), "{}", text(&out));
+    let out = run(&["account", "remove", "has space"]);
+    assert!(out.status.success(), "{}", text(&out));
     let out = run(&["--json", "account", "list"]);
     let said = text(&out);
     assert!(out.status.success(), "{said}");

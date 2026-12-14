@@ -43,6 +43,10 @@ ln -s horizon.png "$appdir/.DirIcon"
 cat > "$appdir/AppRun" <<'EOF'
 #!/bin/sh
 # AppRun: the launcher; its libraries are beside it (usr/lib, through its run path).
+# This fork's builds are not on upstream's signed launcher channel, so the launcher must never
+# replace itself with an upstream release; update it by installing the next fork AppImage.
+HORIZON_LAUNCHER_NO_SELF_UPDATE=1
+export HORIZON_LAUNCHER_NO_SELF_UPDATE
 here=$(dirname "$(readlink -f "$0")")
 exec "$here/usr/bin/horizon-launcher" "$@"
 EOF
