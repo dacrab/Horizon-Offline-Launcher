@@ -3,6 +3,58 @@
 Player-facing changes to this offline launcher fork. Each release's GitHub body is the section
 for its version below; the `offline-launcher-release` workflow takes it from here.
 
+## Unreleased
+
+An audit of the launcher's own code found several ways a bad file, a hostile download or a
+stalled player could cost data. None of it changes gameplay.
+
+### Data safety
+
+- A `settings.json` or `accounts.json` that cannot be read or parsed is now kept beside the
+  launcher as `settings.json.corrupt` / `accounts.json.corrupt` instead of being replaced by
+  defaults on the next save. Before, one stray comma reset the proxy, game folder, language and
+  every offline account.
+- `accounts.json` is flushed to disk before it replaces the old file, so a power cut cannot leave
+  an empty list that then reads as "no accounts".
+- A Forge or NeoForge installer's processor outputs must stay inside the game folder. Before, a
+  hostile or intercepted installer could name any file, and a checksum mismatch deleted it.
+- A failed Realms world download now removes the half-written world instead of leaving it in the
+  world list while the next attempt becomes `Realm-2`.
+- Offline-account edits from two launcher processes (the window and `horizon-launcher account`)
+  no longer overwrite each other on Linux.
+- Signing in with a Microsoft name that is already an offline account is refused, so Play cannot
+  quietly start as the wrong player.
+
+### Launcher
+
+- A corrupt `instances.json` no longer stops the launcher from opening: an impossible
+  `last_played` is skipped instead of panicking at startup.
+- The "use a free port" fix no longer overflows on port 65535.
+- The Console tab keeps its filtered lines and copied text between redraws instead of
+  lowercasing every line each frame.
+- Only the newest 4 096 UI frame times are kept, not every frame of the session.
+
+### Worlds and servers
+
+- Offline names with a space now join LAN worlds hosted by Horizon and splitscreen, not just
+  singleplayer. A vanilla-hosted world still rejects them, as vanilla always has.
+- Stalled players share one outbound memory budget, so a few clients that stop reading can no
+  longer grow the server's queues until it is killed.
+- A client flooding unknown packets can no longer delay another player's input until they are
+  kicked for timing out.
+- A server started offline with operators logs one warning that names are not authenticated and
+  anyone can take an operator's name.
+
+### Releases
+
+- The Windows setup no longer offers to replace itself with the upstream launcher, which would
+  remove offline accounts. Both builds bake the no-self-update flag in, not just the AppImage.
+- A release tag that does not name the built version now fails before anything is published.
+- The AppImage is built on Ubuntu 22.04 again, so its glibc floor matches what the packaging
+  script promises (Debian 12, Ubuntu 22.04 and newer).
+- The 10-minute multi-platform launcher cron and the unused game-build, perf-wasm and
+  pull-request bot workflows are gone from this fork.
+
 ## 0.2.3 — 2026-12-15
 
 Launcher fixes backported from upstream `main` since the fork point. The full 436-commit drift is
