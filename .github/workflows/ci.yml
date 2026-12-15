@@ -685,9 +685,13 @@ jobs:
         run: |
           echo "which parts run: $SCOPE, tree and Python tests: $TREE, format and lint: $LINT, native clippy: $NATIVE, server build: $SERVER, launcher: $LAUNCHER, Rust tests: $TEST, mod API: $MODAPI, Windows Wasm cache: $WINDOWS_WASM_CACHE"
           # GitHub-hosted macOS capacity can cancel the job before it starts ("not acquired by
-          # Runner of type hosted"): the runner queue, not the code. Failures still fail, and a
-          # run the user cancels fails at SCOPE above.
-          if [ "$NATIVE" = cancelled ]; then echo "warning: native clippy was cancelled by the runner queue"; NATIVE=success; fi
+          # Runner of type hosted") or abandon it mid-build when the runner is recycled: the
+          # runner, not the code. Failures still fail, and a run the user cancels fails at SCOPE
+          # above.
+          if [ "$NATIVE" = cancelled ] || [ "$NATIVE" = abandoned ]; then
+            echo "warning: native clippy was stopped by the runner queue ($NATIVE)"
+            NATIVE=success
+          fi
           [ "$SCOPE" = success ] || exit 1
           [ "$TREE" = success ] || [ "$TREE" = skipped ] || exit 1
           left_out() { [ "$EVENT" = merge_group ] || [ "$1" = false ]; }
