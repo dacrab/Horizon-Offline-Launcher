@@ -920,7 +920,7 @@ impl Launcher {
             .text_size(px(12.))
             .line_height(px(20.))
             .children(lines.0.iter().skip(shown).map(|line| {
-                let color = match severity(&line) {
+                let color = match severity(line) {
                     2 => ui::danger(),
                     1 => ui::warn(),
                     _ => white(0.75),
