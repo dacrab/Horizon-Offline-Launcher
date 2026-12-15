@@ -107,10 +107,12 @@ impl Launcher {
     /// The offline accounts under who plays: switch between them, remove one, add another.
     fn glass_offline_section(&mut self, cx: &mut Context<Self>) -> Div {
         let t = self.theme;
-        let selected = self.accounts.selected_offline().map(|a| a.name.clone());
         let mut rows = div().flex().flex_col();
-        for (i, a) in self.accounts.offline.clone().into_iter().enumerate() {
-            let plays = selected.as_deref() == Some(a.name.as_str());
+        for (i, a) in self.accounts.offline.iter().enumerate() {
+            let plays = self
+                .accounts
+                .selected_offline()
+                .is_some_and(|o| o.name == a.name);
             let mut actions = div().flex().items_center().gap(px(4.));
             if !plays {
                 let name = a.name.clone();
@@ -147,7 +149,7 @@ impl Launcher {
                     .flex()
                     .items_center()
                     .gap(px(12.))
-                    .py(px(6.))
+                    .py(px(8.))
                     .child(
                         self.profile_heads
                             .draw(Some(&a.uuid_dashed()), 32., self.scale, &t),
@@ -158,7 +160,10 @@ impl Launcher {
                             .flex_col()
                             .flex_1()
                             .min_w_0()
-                            .child(ui::text(14., FontWeight::SEMIBOLD, ink::FULL).child(a.name))
+                            .child(
+                                ui::text(14., FontWeight::SEMIBOLD, ink::FULL)
+                                    .child(a.name.clone()),
+                            )
                             .when(plays, |d| {
                                 d.child(
                                     ui::text(12., FontWeight::NORMAL, 0.45)
@@ -184,13 +189,14 @@ impl Launcher {
                     )),
             )
             .children(self.offline_error.clone().map(|e| {
-                div()
-                    .mt(px(6.))
-                    .text_color(ui::color(horizon_theme::glass::DANGER))
+                ui::text(12., FontWeight::NORMAL, ink::BODY)
+                    .mt(px(8.))
+                    .line_height(px(18.))
+                    .text_color(ui::danger())
                     .child(e)
             }))
             .child(rows.mt(px(8.)))
-            .child(div().mt(px(10.)).child(self.offline_add_form(cx)))
+            .child(div().mt(px(12.)).child(self.offline_add_form(cx)))
     }
 
     /// The Microsoft card: the accounts signed in here, then adding one (the mockup's card).
@@ -198,7 +204,7 @@ impl Launcher {
         let t = self.theme;
         let has_accounts = !self.accounts.accounts.is_empty();
         let (rows, _) = if has_accounts {
-            ui::flat_rows(|| self.microsoft_rows(cx))
+            ui::flat_rows(|| self.microsoft_rows(cx, false))
         } else {
             (div(), 0)
         };

@@ -615,7 +615,7 @@ impl Launcher {
     /// rows are numbered from 01; returns them and how many there are.
     pub(crate) fn account_rows(&mut self, cx: &mut Context<Self>) -> (Div, usize) {
         let t = self.theme;
-        let (mut rows, mut n) = self.microsoft_rows(cx);
+        let (mut rows, mut n) = self.microsoft_rows(cx, true);
         n += 1;
         let (title, detail, action) = self.sign_in_parts(cx);
         rows = rows.child(index_row(
@@ -649,8 +649,9 @@ impl Launcher {
     }
 
     /// The Microsoft accounts signed in here: each one's head, name and state, Play as,
-    /// Refresh and Sign out.
-    pub(crate) fn microsoft_rows(&mut self, cx: &mut Context<Self>) -> (Div, usize) {
+    /// Refresh and Sign out. `offline` also appends the offline accounts (the Blocks Settings
+    /// page); the glass Account page lists those separately.
+    pub(crate) fn microsoft_rows(&mut self, cx: &mut Context<Self>, offline: bool) -> (Div, usize) {
         let t = self.theme;
         let mut rows = div().flex().flex_col();
         let mut n = 0;
@@ -765,56 +766,57 @@ impl Launcher {
         }
         // The offline accounts: a name only, played as themselves, removed without a sign-in
         // to undo.
-        for (i, a) in self.accounts.offline.clone().into_iter().enumerate() {
-            let plays = self
-                .accounts
-                .selected_offline()
-                .is_some_and(|o| o.name == a.name);
-            let name = a.name.clone();
-            let mut actions = div().flex().gap(px(4.));
-            if !plays {
-                let name = name.clone();
+        if offline {
+            for (i, a) in self.accounts.offline.clone().into_iter().enumerate() {
+                let plays = self
+                    .accounts
+                    .selected_offline()
+                    .is_some_and(|o| o.name == a.name);
+                let name = a.name.clone();
+                let mut actions = div().flex().gap(px(4.));
+                if !plays {
+                    let name = name.clone();
+                    actions = actions.child(
+                        button(format!("play-offline-{i}"), "Play as", Kind::Secondary, &t)
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.play_offline_account(&name);
+                                cx.notify();
+                            })),
+                    );
+                }
+                let remove_name = name.clone();
                 actions = actions.child(
-                    button(format!("play-offline-{i}"), "Play as", Kind::Secondary, &t).on_click(
+                    button(format!("remove-offline-{i}"), "Remove", Kind::Ghost, &t).on_click(
                         cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.play_offline_account(&name);
+                            this.remove_offline_account(&remove_name);
                             cx.notify();
                         }),
                     ),
                 );
-            }
-            let remove_name = name.clone();
-            actions = actions.child(
-                button(format!("remove-offline-{i}"), "Remove", Kind::Ghost, &t).on_click(
-                    cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.remove_offline_account(&remove_name);
-                        cx.notify();
-                    }),
-                ),
-            );
-            n += 1;
-            rows = rows.child(account_row(
-                Some(
-                    self.profile_heads
-                        .draw(Some(&a.uuid_dashed()), 32., self.scale, &t),
-                ),
-                a.name.clone(),
-                Some(
-                    div()
-                        .child(tr(if plays {
-                            "Offline account · plays"
-                        } else {
-                            "Offline account"
-                        }))
-                        .child(div().child(tr(
-                            "Single-player and offline-mode servers. Online servers need a \
+                n += 1;
+                rows = rows.child(account_row(
+                    Some(
+                        self.profile_heads
+                            .draw(Some(&a.uuid_dashed()), 32., self.scale, &t),
+                    ),
+                    a.name.clone(),
+                    Some(
+                        div()
+                            .child(tr(if plays {
+                                "Offline account · plays"
+                            } else {
+                                "Offline account"
+                            }))
+                            .child(div().child(tr(
+                                "Single-player and offline-mode servers. Online servers need a \
                                  Microsoft account.",
-                        )))
-                        .into_any_element(),
-                ),
-                actions,
-                &t,
-            ));
+                            )))
+                            .into_any_element(),
+                    ),
+                    actions,
+                    &t,
+                ));
+            }
         }
         (rows, n)
     }
@@ -861,18 +863,29 @@ impl Launcher {
             .id("offline-name")
             .track_focus(&self.offline_focus)
             .child(crate::pad_nav::field(&self.offline_focus))
+            .relative()
             .flex()
             .items_center()
-            .w(px(220.))
-            .h(px(30.))
-            .px(px(12.))
+            .w(px(if glass { 240. } else { 220. }))
+            .h(px(if glass { 44. } else { 30. }))
+            .px(px(if glass { 16. } else { 12. }))
             .overflow_hidden()
-            .border_2()
-            .border_color(if focused { t.accent } else { t.outline })
-            .bg(t.well)
-            .font_family(theme::MONO)
-            .text_size(px(12.))
+            .font_family(if glass {
+                horizon_theme::glass::FONT
+            } else {
+                theme::MONO
+            })
+            .text_size(px(if glass { 14. } else { 12. }))
             .cursor_text()
+            .when(glass, |d| {
+                d.rounded(px(horizon_theme::glass::radius::ROW))
+                    .bg(glass_ui::white(if focused { 0.11 } else { 0.07 }))
+            })
+            .when(!glass, |d| {
+                d.border_2()
+                    .border_color(if focused { t.accent } else { t.outline })
+                    .bg(t.well)
+            })
             .child(if glass {
                 line_edit::content_in_width(&self.offline_input, &t, focused, placeholder)
             } else {
@@ -884,6 +897,9 @@ impl Launcher {
                     false,
                     placeholder.into(),
                 )
+            })
+            .when(glass && focused, |d| {
+                d.child(glass_ui::focus_ring(horizon_theme::glass::radius::ROW))
             })
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 window.focus(&this.offline_focus, cx);

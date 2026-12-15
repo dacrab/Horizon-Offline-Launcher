@@ -169,8 +169,6 @@ dependencies = [
 name = "horizon-mod-api"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
- "glam",
  "horizon-core",
  "horizon-mod-api-gen",
  "horizon-mod-api-macros",
