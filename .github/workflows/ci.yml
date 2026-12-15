@@ -460,24 +460,44 @@ jobs:
       # type-checks and the parity job builds and runs (they were most of this step's build and link time).
       # cargo test --locked, not nextest: nextest's process per test reloads each binary's shared tables for every test, and on
       # these 4-core runners it was no faster (#4978).
-      # Every event tests the whole workspace, pull requests included. A pull request used to test only its crates and
-      # their dependents (`-p`, tools/ci/scope.py), but Cargo resolves features for the packages selected: `-p
-      # horizon-core` builds libc, serde, syn and proc-macro2 with other features than `--workspace`, so a scoped run
-      # rebuilt its whole selection from the bottom and never reused main's build in the build folder. With the folder
-      # warm, the workspace build costs only what changed; running every test costs ~35 s (#18025's cold run: unit
-      # tests 17 s, content-root 4 s, doc tests 13 s).
+      # Running every test costs ~35 s (#18025's cold run: unit tests 17 s, content-root 4 s, doc tests 13 s); the
+      # build is the part that does not fit a hosted runner, so a branch scopes the build (see the step below).
+      # A cold workspace build outlasts a hosted 4-core runner, which is then preempted mid-compile
+      # and never saves a target cache: the next run is cold again. A branch's push therefore tests
+      # the crates it changed and their dependents (tools/ci/scope.py); main and the merge queue
+      # still test the whole workspace.
+      - name: Which crates this push changed
+        id: scope
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        env:
+          BASE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          # A branch's first push has no previous commit: test everything rather than guess.
+          if [ -z "$BASE" ] || [ "${BASE//0/}" = "" ]; then
+            echo "packages=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "packages=$(python3 tools/ci/scope.py "$BASE" "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
       - name: Test Rust core and voxel kernel correctness
         env:
           TESTED: ${{ steps.queued.outputs.tested }}
           # main's pushes record per-crate build times (#18047); the later runs rebuild nothing, so only the first has it.
           TIMINGS: ${{ github.ref == 'refs/heads/main' && '--timings' || '' }}
+          SCOPE: ${{ steps.scope.outputs.packages }}
         run: |
+          # The same selection for the build and every test phase; empty means the whole workspace.
+          if [ -n "${SCOPE:-}" ]; then
+            read -ra select <<< "$SCOPE"
+          else
+            select=(--workspace)
+          fi
           # A commit the queue already tested is only built, with the same arguments, so the build folder keeps main's build.
           if [ "$TESTED" = true ]; then
-            cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS
+            cargo +stable test --locked "${select[@]}" --lib --bins --tests --no-run $TIMINGS
             exit 0
           fi
-          cargo +stable test --locked --workspace --lib --bins --tests --no-run $TIMINGS
+          cargo +stable test --locked "${select[@]}" --lib --bins --tests --no-run $TIMINGS
           # The build is done and Cargo holds no lock while tests run, so the three test phases share the 16 cores
           # (the build leaves them ~70% idle, and one binary at a time left them idle again: horizon-world's unit
           # tests alone ran 48 s with the other binaries waiting). The unit and integration binaries run 4 at a time
@@ -487,13 +507,13 @@ jobs:
           # recompiling the workspace with a different dependency graph.
           logs="$RUNNER_TEMP/test-phases"
           mkdir -p "$logs"
-          python3 tools/ci/run_test_binaries.py --jobs 4 -- cargo +stable test --locked --workspace --lib --bins --tests \
-            > "$logs/unit.log" 2>&1 &
+          python3 tools/ci/run_test_binaries.py --jobs 4 -- cargo +stable test --locked "${select[@]}" --lib --bins \
+            --tests > "$logs/unit.log" 2>&1 &
           unit=$!
-          cargo +stable test --locked --workspace --lib --bins --tests mod_content::tests:: -- --ignored \
+          cargo +stable test --locked "${select[@]}" --lib --bins --tests mod_content::tests:: -- --ignored \
             > "$logs/content-root.log" 2>&1 &
           content=$!
-          cargo +stable test --locked --workspace --doc > "$logs/doc.log" 2>&1 &
+          cargo +stable test --locked "${select[@]}" --doc > "$logs/doc.log" 2>&1 &
           doc=$!
           status=0
           for phase in unit:$unit content-root:$content doc:$doc; do
