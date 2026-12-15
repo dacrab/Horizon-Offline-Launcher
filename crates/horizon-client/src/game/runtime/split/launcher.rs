@@ -109,7 +109,7 @@ mod tests {
         let (bad_name, no_name, good) = (file("a"), file("b"), file("c"));
         let uuid = "00000000000000000000000000000002";
         let json = serde_json::json!([
-            {"name": "not a name!", "uuid": uuid, "file": bad_name},
+            {"name": "no/name", "uuid": uuid, "file": bad_name},
             {"uuid": uuid, "file": no_name},
             {"name": "Bea", "uuid": uuid, "file": good},
         ])
