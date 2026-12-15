@@ -797,6 +797,21 @@ fn play_time_adds_up_per_instance_and_survives_a_rename() {
 }
 
 #[test]
+fn a_huge_saved_last_played_is_skipped_instead_of_panicking() {
+    let root = scratch("huge-last-played");
+    let (home, data) = (root.join("home"), root.join("data"));
+    fs::create_dir_all(&home).unwrap();
+    edit_in(&home, &data, DEFAULT, |m| m.last_played = Some(u64::MAX)).unwrap();
+    assert_eq!(
+        find_in(&list_in(&home, &data), DEFAULT)
+            .unwrap()
+            .last_played,
+        None
+    );
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn play_time_reads_as_minutes_then_hours() {
     let t = |s| play_time(Duration::from_secs(s));
     assert_eq!(t(59), "under a minute");

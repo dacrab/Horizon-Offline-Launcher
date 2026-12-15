@@ -2362,6 +2362,76 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
 }
 
 #[test]
+fn a_sign_in_cannot_shadow_an_offline_account_of_the_same_name() {
+    let store = MemoryStore::default();
+    let mut accounts = Accounts::default();
+    accounts.add_offline("Alex").unwrap();
+    let mut alex = notch();
+    alex.name = "Alex".into();
+    let err = accept_sign_in(
+        &mut accounts,
+        &store,
+        None,
+        alex.clone(),
+        &secrets("ms", true),
+        &|| false,
+        &|_| {},
+    )
+    .unwrap_err();
+    assert!(err.contains("Alex") && err.contains("offline"), "{err}");
+    assert!(accounts.accounts.is_empty());
+    assert!(store.get(&alex.uuid).unwrap().is_none());
+    // The other direction: an offline account cannot take a Microsoft account's name.
+    let mut microsoft = Accounts::default();
+    microsoft
+        .keep_sign_in(&store, alex, &secrets("ms", true))
+        .unwrap();
+    let err = microsoft.add_offline("alex").unwrap_err();
+    assert!(err.contains("Microsoft"), "{err}");
+}
+
+#[test]
+fn a_malformed_accounts_file_is_kept_and_loads_as_empty() {
+    let dir = std::env::temp_dir().join(format!("horizon-corrupt-accounts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("accounts.json");
+    let original = b"{ not accounts";
+    std::fs::write(&path, original).unwrap();
+    let accounts = Accounts::load_from(&path);
+    assert!(accounts.accounts.is_empty() && accounts.offline.is_empty());
+    assert!(!path.exists());
+    assert_eq!(
+        std::fs::read(dir.join("accounts.json.corrupt")).unwrap(),
+        original
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn old_offline_names_drop_invalid_duplicates_and_a_missing_selection() {
+    let dir = std::env::temp_dir().join(format!(
+        "horizon-old-offline-sanitise-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("accounts.json");
+    std::fs::write(
+        &path,
+        r#"{"accounts":[],"selected":null,"offline":["Builder"," bad","builder","Fine"],"offline_selected":"Bad Name!"}"#,
+    )
+    .unwrap();
+    let accounts = Accounts::load_from(&path);
+    assert_eq!(
+        accounts.offline,
+        vec![OfflineAccount::new("Builder"), OfflineAccount::new("Fine")]
+    );
+    assert_eq!(accounts.offline_selected, None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn targeted_sign_in_preserves_the_selected_account() {
     let store = MemoryStore::default();
     let mut accounts = signed_in(&store, &secrets("old", true));

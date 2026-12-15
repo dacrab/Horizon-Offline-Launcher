@@ -280,6 +280,15 @@ fn problems_say_what_to_do() {
 }
 
 #[test]
+fn a_busy_last_port_does_not_overflow() {
+    let dir = scratch("busy-last-port");
+    fs::write(dir.join("server.toml"), "[server]\nport = 65535\n").unwrap();
+    let port = Problem::explain_with("", "Address already in use", &dir);
+    assert!(matches!(port.fix, Some(Fix::UsePort(p)) if p != 0));
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn lists_and_status_read_as_vanilla_and_the_supervisor_write_them() {
     let dir = scratch("lists");
     fs::write(

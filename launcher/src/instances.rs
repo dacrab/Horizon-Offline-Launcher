@@ -691,7 +691,7 @@ fn instance_at(
         played: Duration::from_secs(meta.played_secs),
         last_played: meta
             .last_played
-            .map(|d| UNIX_EPOCH + Duration::from_secs(d)),
+            .and_then(|d| UNIX_EPOCH.checked_add(Duration::from_secs(d))),
         launch: meta.launch,
         java: meta.java,
         id,

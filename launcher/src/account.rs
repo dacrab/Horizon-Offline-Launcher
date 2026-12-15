@@ -2044,6 +2044,9 @@ impl SecretStore for Layered {
     fn persistent(&self) -> bool {
         true
     }
+    fn lock_file(&self) -> Option<PathBuf> {
+        Some(crate::backend::data_dir().join("account-session.lock"))
+    }
 }
 
 /// The OS keychain if it answers, else why not.
@@ -2166,10 +2169,14 @@ impl Accounts {
         self.save_to(&Self::path())
     }
     pub(crate) fn load_from(path: &Path) -> Self {
-        let mut accounts: Self = std::fs::read_to_string(path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default();
+        let mut accounts: Self = match std::fs::read_to_string(path) {
+            Ok(text) => match serde_json::from_str(&text) {
+                Ok(accounts) => accounts,
+                Err(e) => return Self::unreadable(path, &e.to_string()),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Self::default(),
+            Err(e) => return Self::unreadable(path, &e.to_string()),
+        };
         // An older file's offline names that no longer read as names, and a selection naming
         // an account that is not there, are dropped rather than played as.
         let mut seen = Vec::new();
@@ -2188,6 +2195,17 @@ impl Accounts {
         }
         accounts
     }
+    /// Keeps a file that could not be read or parsed, so the next save cannot replace it.
+    fn unreadable(path: &Path, why: &str) -> Self {
+        let kept = path.with_extension("json.corrupt");
+        let _ = std::fs::remove_file(&kept);
+        let _ = std::fs::rename(path, &kept);
+        log_line(format_args!(
+            "Horizon: the accounts are not loaded ({why}); the file is kept as {}",
+            kept.display()
+        ));
+        Self::default()
+    }
     pub(crate) fn save_to(&self, path: &Path) -> Result<(), String> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -2196,8 +2214,13 @@ impl Accounts {
         // A new file renamed over the old one: a crash or a full disk mid-write leaves the old list,
         // not an empty file that reads as no accounts at all.
         let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-        if let Err(e) = std::fs::write(&tmp, text + "\n").and_then(|()| std::fs::rename(&tmp, path))
-        {
+        let written = std::fs::File::create(&tmp)
+            .and_then(|mut file| {
+                std::io::Write::write_all(&mut file, (text + "\n").as_bytes())?;
+                file.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&tmp, path));
+        if let Err(e) = written {
             let _ = std::fs::remove_file(&tmp);
             return Err(e.to_string());
         }
@@ -2684,6 +2707,16 @@ fn accept_sign_in(
         if accounts.find(&expected.uuid).is_none() {
             return Err("That account was signed out while sign-in was in progress. Add it again to continue.".into());
         }
+    }
+    if accounts
+        .offline
+        .iter()
+        .any(|a| a.name.eq_ignore_ascii_case(&account.name))
+    {
+        return Err(format!(
+            "{} is an offline account. Remove it, or sign in as another Microsoft account.",
+            account.name
+        ));
     }
     let selected = accounts.selected.clone();
     let offline_selected = accounts.offline_selected.clone();

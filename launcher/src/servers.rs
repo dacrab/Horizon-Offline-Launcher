@@ -881,7 +881,7 @@ impl Problem {
                     "Port {port} is already used by another program (maybe another server). Use a free \
                      port instead: friends then add it to the address."
                 ),
-                fix: Some(Fix::UsePort(free_port(port + 1, &[]))),
+                fix: Some(Fix::UsePort(free_port(port.saturating_add(1), &[]))),
             };
         }
         if has("no prepared game files") || has("not found next to the resources") {

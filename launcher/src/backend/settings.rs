@@ -191,6 +191,13 @@ pub struct Settings {
     pub reduce_motion: Option<bool>,
 }
 
+/// Keeps a settings file that could not be read or parsed, so the next save cannot replace it.
+fn preserve_corrupt(path: &Path) {
+    let kept = path.with_extension("json.corrupt");
+    let _ = fs::remove_file(&kept);
+    let _ = fs::rename(path, &kept);
+}
+
 /// Writes `bytes` to `path`, owner-only on Unix (`0600`): `settings.json` can hold a proxy's
 /// user name and password, and it reaches its name by a rename of this file. The mode is set
 /// before the bytes are written (and again on a file a crashed save left behind, whose mode
@@ -290,7 +297,21 @@ impl Settings {
     }
 
     pub(super) fn load_from(path: &Path) -> Self {
-        let text = fs::read_to_string(path).unwrap_or_default();
+        let text = match fs::read_to_string(path) {
+            Ok(text) => {
+                if Self::parse_checked(&text).is_err() {
+                    preserve_corrupt(path);
+                    String::new()
+                } else {
+                    text
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(_) => {
+                preserve_corrupt(path);
+                String::new()
+            }
+        };
         Self::from_saved(&text, installed).0
     }
 
@@ -622,5 +643,49 @@ mod tests {
             "{}",
             path.display()
         );
+    }
+
+    /// A corrupt file is kept beside the settings, so the save that follows does not replace it.
+    /// Re-executes itself with a scratch data folder, as the owner-only test does.
+    #[test]
+    fn a_corrupt_settings_file_is_kept_before_a_save_replaces_it() {
+        use std::process::Command;
+
+        const HERE: &str =
+            "backend::settings::tests::a_corrupt_settings_file_is_kept_before_a_save_replaces_it";
+        let Some(_root) = std::env::var_os("HORIZON_TEST_SETTINGS_CORRUPT") else {
+            let root = tempfile::tempdir().unwrap();
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--include-ignored", "--exact", HERE])
+                .env("HORIZON_TEST_SETTINGS_CORRUPT", root.path())
+                .env("HORIZON_LAUNCHER_HOME", root.path().join("launcher"))
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("1 passed"),
+                "{stdout} {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        };
+        let dir = crate::backend::data_dir();
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.json");
+        let original = b"{ not settings";
+        fs::write(&path, original).unwrap();
+        let settings = Settings::load();
+        assert!(settings.instance_versions_migrated);
+        assert!(settings.selected.is_none() && settings.following.is_none());
+        assert_eq!(
+            fs::read(dir.join("settings.json.corrupt")).unwrap(),
+            original
+        );
+        settings.save().unwrap();
+        assert_eq!(
+            fs::read(dir.join("settings.json.corrupt")).unwrap(),
+            original
+        );
+        assert_ne!(fs::read(&path).unwrap(), original);
     }
 }

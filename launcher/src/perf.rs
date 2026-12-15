@@ -23,6 +23,8 @@ pub fn process_started() -> Instant {
 
 /// Frames further apart than this are the UI resting, not UI frame times.
 const IDLE_GAP: Duration = Duration::from_millis(250);
+/// The newest UI frame samples kept; older ones are dropped as the session goes on.
+const UI_FRAME_SAMPLES: usize = 4096;
 pub use horizon_launcher::backend::GAME_FIRST_FRAME;
 
 pub struct Perf {
@@ -120,6 +122,9 @@ impl Perf {
                 let _ = sender.send(Machine::detect());
             });
         } else if let Some(gap) = self.last_frame.map(|t| now - t).filter(|g| *g < IDLE_GAP) {
+            if self.ui_frames.len() == UI_FRAME_SAMPLES {
+                self.ui_frames.remove(0);
+            }
             self.ui_frames.push(gap.as_secs_f32() * 1000.0);
         }
         self.last_frame = Some(now);
@@ -482,6 +487,16 @@ mod tests {
         assert!(report.metrics.contains_key("launcher.binary_bytes"));
         assert_eq!(report.metrics["launcher.release_list_ms"].mean, 100.0);
         assert_eq!(report.frames[0].phase, "ui");
+    }
+
+    #[test]
+    fn ui_frame_samples_keep_only_the_newest() {
+        let mut perf = Perf::new("test");
+        perf.first_frame = Some(Instant::now());
+        perf.ui_frames = vec![1.0; UI_FRAME_SAMPLES];
+        perf.last_frame = Some(Instant::now());
+        perf.frame();
+        assert_eq!(perf.ui_frames.len(), UI_FRAME_SAMPLES);
     }
 
     #[test]
