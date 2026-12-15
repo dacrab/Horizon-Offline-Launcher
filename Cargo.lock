@@ -2869,8 +2869,6 @@ dependencies = [
 name = "horizon-mod-api"
 version = "0.1.0"
 dependencies = [
- "bytemuck",
- "glam",
  "horizon-core",
  "horizon-mod-api-gen",
  "horizon-mod-api-macros",
@@ -3022,7 +3020,6 @@ dependencies = [
  "bytemuck",
  "glam",
  "horizon-client-render",
- "horizon-engine-slots",
  "horizon-mod-api",
  "horizon-mod-api-gen",
  "horizon-mod-api-macros",
@@ -3217,7 +3214,6 @@ dependencies = [
  "getrandom 0.3.4",
  "horizon-addresses",
  "horizon-platform",
- "log",
  "open",
  "serde",
  "serde_json",
@@ -3378,7 +3374,6 @@ dependencies = [
  "horizon-core",
  "horizon-java-properties",
  "horizon-protocol",
- "horizon-world",
  "log",
  "serde",
  "toml",
@@ -3396,7 +3391,6 @@ dependencies = [
  "horizon-antidupe",
  "horizon-core",
  "horizon-platform",
- "horizon-server-files",
  "rustix 1.1.6",
  "serde",
  "toml",

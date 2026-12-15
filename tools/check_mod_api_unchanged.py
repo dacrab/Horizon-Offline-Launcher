@@ -23,14 +23,13 @@ removed (#19576), and a base that still writes them compares without them. The m
     python3 tools/check_mod_api_unchanged.py --target-dir DIR     # the Cargo build folder of the working tree (default: target)
     python3 tools/check_mod_api_unchanged.py --compare OLD NEW    # compare two snapshot folders, build nothing
     python3 tools/check_mod_api_unchanged.py --snapshots DIR      # use DIR's stored snapshot of the base if it has one
-    python3 tools/check_mod_api_unchanged.py --store-snapshot DIR # CI, main's pushes and the merge queue: keep HEAD's
+    python3 tools/check_mod_api_unchanged.py --store-snapshot DIR # keep HEAD's snapshot beside the build folder
 
 `--store-snapshot` builds and runs the generator on HEAD and keeps its output in DIR/<commit>, beside a marker that
 records the key (STORE_FORMAT, the commit, the checkout's `rustc -vV`, HORIZON_POINT_NAMES, RUSTC, RUSTUP_TOOLCHAIN),
 the checkout's path and every file's SHA-256, with a digest over all of it; it writes under a temporary name and
-renames, and keeps the newest KEEP_SNAPSHOTS. A staged copy (`.horizon-source-staged`) stores nothing. CI passes DIR on
-the build folder's sticky disk, which only main's pushes and the merge queue save, so a pull request (whose own copy of
-this script runs) can never leave a snapshot there; this script also refuses to store unless SAVE_BUILD_DISK is `true`.
+renames, and keeps the newest KEEP_SNAPSHOTS. A staged copy (`.horizon-source-staged`) stores nothing. This script
+refuses to store unless SAVE_BUILD_DISK is `true` and the event is not a pull request.
 With `--snapshots`, a snapshot whose marker matches its digest and the base's key, and whose files all match their
 hashes, stands in for the base's build; anything else is a miss and the base is built as below. The commit decides the
 generator's source, its Cargo.lock and the tree it reads; the rest of the key covers what does not come from the commit.

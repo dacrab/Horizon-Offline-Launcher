@@ -21,8 +21,8 @@ HOSTED = re.compile(r"^(ubuntu-(latest|\d+\.\d+)|windows-(latest|\d+|11-arm|11-v
 # Repository variables as a configured repository has them: with them empty, signing would never be reached anyway.
 VARS = {"MAC_RUNNER": "own-mac-runner", "MACOS_SIGN_IDENTITY": "Developer ID Application: Test (TEAM)",
         "RELEASES_PAUSED": "", "HORIZON_MSA_CLIENT_ID": "client"}
-# The only secret a branch build reads: the mod browser's API key, built into every launcher.
-BRANCH_SECRETS = {"HORIZON_CURSEFORGE_API_KEY"}
+# The only secrets a branch build reads: none.
+BRANCH_SECRETS = set()
 SIGNING_SECRETS = {"RELEASE_SIGNING_KEY", "RELEASE_SIGNING_KEY_NEXT"}
 TOKEN = re.compile(r"\s*('(?:[^']|'')*'|-?\d+(?:\.\d+)?|==|!=|&&|\|\||!|\(|\)|,|[A-Za-z_][A-Za-z0-9_-]*"
                    r"(?:\.[A-Za-z_][A-Za-z0-9_-]*)*)")
@@ -352,45 +352,6 @@ class BranchBuilds(unittest.TestCase):
                                         self.assertEqual(step["env"]["EPHEMERAL"], "yes", job["job"])
                         else:
                             self.assert_safe(jobs)
-
-    @unittest.skip("fork: GitHub-hosted runners only; no own macOS runner, signing cache or release")
-    def test_main_keeps_its_runner_signing_cache_and_release(self):
-        for event, inputs in self.MAIN_RELEASES:
-            with self.subTest(event=event):
-                outputs, jobs = run(event, "refs/heads/main", inputs)
-                self.assertEqual((outputs["main"], outputs["dry_run"]), ("true", "false"))
-                by_name = {job["job"]: job for job in jobs}
-                for leg in ("build macos", "build macos-x64"):
-                    mac = by_name[leg]
-                    self.assertEqual(mac["runs_on"], VARS["MAC_RUNNER"])
-                    names = [step["name"] for step in mac["steps"]]
-                    self.assertIn("The signing keychain, unlocked", names)
-                    self.assertIn("The signing keychain, locked again", names)
-                    package = next(step for step in mac["steps"] if step["name"] == "Package")
-                    self.assertEqual(package["env"]["MACOS_SIGN_IDENTITY"], VARS["MACOS_SIGN_IDENTITY"])
-                self.assertTrue(any(saves_cache(step) for step in by_name["build linux"]["steps"]))
-                self.assertEqual(by_name["sign"]["environment"], "release")
-                self.assertTrue(SIGNING_SECRETS <= by_name["sign"]["secrets"])
-                # Notes and the signature check read only; the publish job writes, and only it.
-                self.assertEqual(by_name["release"]["writes"], set())
-                publish = by_name["publish"]
-                self.assertEqual(publish["writes"], {"contents"})
-                self.assertEqual(publish["environment"], "release")
-                self.assertTrue(any(PUBLISH.search(step["run"]) for step in publish["steps"]))
-                self.assertEqual([job["job"] for job in jobs if job["writes"]], ["publish"])
-                self.assert_writers_run_no_checkout(jobs)
-
-    @unittest.skip("fork: GitHub-hosted runners only; a main dry run no longer has its own runner")
-    def test_a_dry_run_on_main_builds_main_on_its_runner_and_publishes_nothing(self):
-        outputs, jobs = run("workflow_dispatch", "refs/heads/main", {"dry_run": True, "force": False})
-        self.assertEqual((outputs["main"], outputs["dry_run"]), ("true", "true"))
-        by_name = {job["job"]: job for job in jobs}
-        self.assertEqual(by_name["build macos"]["runs_on"], VARS["MAC_RUNNER"])
-        self.assertEqual(by_name["sign"]["environment"], "")
-        self.assertEqual(by_name["sign"]["secrets"] & SIGNING_SECRETS, set())
-        self.assertNotIn("publish", by_name)
-        self.assertEqual([job["job"] for job in jobs if job["writes"]], [])
-        self.assertFalse(any(PUBLISH.search(step["run"]) for job in jobs for step in job["steps"]))
 
     def test_hosted_macos_keeps_the_release_gates(self):
         for dry_run in (True, False):

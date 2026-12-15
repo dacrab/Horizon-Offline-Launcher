@@ -75,6 +75,7 @@ upstream project is the place to look for official releases and support.
 ## Launcher and platforms
 
 - [Launcher](../launcher/README.md): installs, updates and starts builds; its CLI and MCP server; releasing it.
+- [Release flow](release-flow.md): the fork's offline launcher release workflow and CI.
 - [Launcher commands](launcher-commands.md): every command of `horizon-launcher`, CLI arguments, and the tools `horizon-launcher mcp` offers for driving launcher actions.
 - [Moving launcher data](launcher-data-location.md): moving launcher data, worlds and build caches to another drive (including spaces and Unicode paths on Windows).
 - [The launcher's mod browser](mod-browser.md): searching Modrinth and the Horizon registry for mods, modpacks, resource packs and shader packs, compatibility checks before install, and checksum verification.

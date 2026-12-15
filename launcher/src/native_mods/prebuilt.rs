@@ -158,9 +158,6 @@ pub(super) struct Identity {
     target: String,
     side: String,
     #[serde(default)]
-    #[allow(dead_code)]
-    link_args: Vec<String>,
-    #[serde(default)]
     pub(super) registry_lock: Option<String>,
     #[serde(default)]
     pub(super) registry_patches: Option<toml::Table>,
@@ -1183,7 +1180,7 @@ pub(super) fn runtime_libraries(
 mod tests {
     #[test]
     fn library_command_omits_executable_link_args() {
-        let sdk: super::Identity = serde_json::from_value(serde_json::json!({
+        let _sdk: super::Identity = serde_json::from_value(serde_json::json!({
             "commit": "test", "rustc": "test", "target": "test", "side": "client",
             "link_args": ["-Wl,-stack_size,0x8800000"]
         }))
@@ -1202,7 +1199,7 @@ mod tests {
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
-        assert!(!args.iter().any(|arg| arg.contains(&sdk.link_args[0])));
+        assert!(!args.iter().any(|arg| arg.contains("-Wl,-stack_size")));
         assert!(args.iter().any(|arg| arg == "prefer-dynamic"));
         if cfg!(target_os = "macos") {
             assert!(args.iter().any(|arg| arg.contains("@loader_path")));

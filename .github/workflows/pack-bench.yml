@@ -22,8 +22,7 @@ env:
 
 jobs:
   bench:
-    # Our checks runners (label horizon-checks, docs/ci-runners.md): the branch and the base on the same machine, as
-    # the comparison needs. SELF_HOSTED_CI=light or off: GitHub's.
+    # GitHub-hosted: the branch and the base are built on the same runner, as the comparison needs.
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -31,12 +30,8 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install Rust and the ALSA and udev headers
-        env:
-          HOSTED: ${{ runner.environment == 'github-hosted' }}
         run: |
-          if [ "$HOSTED" = true ]; then
-            sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
-          fi
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev
           rustup toolchain install stable --profile minimal
       # Before anything is built: a run started on main writes cache entries main's later runs restore, so only a run
       # of main whose base is main's own commit of this run saves the Rust cache; any other base (a pull request's
@@ -62,7 +57,6 @@ jobs:
           fi
           { echo "base=$base"; echo "saves=$saves"; } >> "$GITHUB_OUTPUT"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: runner.environment == 'github-hosted'
         with:
           shared-key: pack-bench
           save-if: ${{ steps.gate.outputs.saves == 'true' }}
@@ -76,7 +70,7 @@ jobs:
           BASE_SHA: ${{ steps.gate.outputs.base }}
           SCALE: ${{ inputs.scale || '1' }}
         run: |
-          # Our runners keep the folder beside the checkout between jobs.
+          # Remove any folder left beside the checkout.
           git worktree remove --force ../base 2> /dev/null || rm -rf ../base
           git worktree prune
           git worktree add --detach ../base "$BASE_SHA"

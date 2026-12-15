@@ -1,5 +1,5 @@
 name: launcher
-# Builds the launcher on Linux, macOS, Windows x64 and ARM64, and releases it by itself (docs/release-flow.md): after a
+# Builds the launcher on Linux, macOS, Windows x64 and ARM64, and releases it by itself: after a
 # push to main that changes the launcher or a crate it builds in (the paths below),
 # every 10 minutes (a release waiting for merges to settle goes out) and by hand, tools/release_train.py decides as
 # for the game.
@@ -226,9 +226,6 @@ jobs:
       # Horizon's Azure app for Microsoft sign-in (docs/microsoft-account.md): a repository
       # variable, not a secret. Unset, the launcher says sign-in is not configured.
       HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
-      # The mod browser's CurseForge source (docs/mod-browser.md#curseforge): a repository secret. Unset, the
-      # launcher searches Modrinth only.
-      HORIZON_CURSEFORGE_API_KEY: ${{ secrets.HORIZON_CURSEFORGE_API_KEY }}
       # The release's version and tag, built in (launcher/src/backend.rs VERSION and own_tag: the tag says which
       # line it is on, docs/versioning.md); a launcher branch's build keeps Cargo.toml's.
       HORIZON_LAUNCHER_VERSION: ${{ (github.event_name != 'push' || github.ref == 'refs/heads/main') && needs.decide.outputs.version || '' }}
@@ -252,7 +249,6 @@ jobs:
             ${{ matrix.target || matrix.name == 'macos' && needs.decide.outputs.macos_on_intel == 'true'
                 && 'aarch64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: runner.environment == 'github-hosted'
         with:
           workspaces: launcher
           shared-key: launcher-${{ matrix.name }}
@@ -370,7 +366,7 @@ jobs:
           client="${clients[0]}"
           echo "installed client: $client"
           [[ -f "$client" ]] || { echo "::error::no game installed under versions/"; exit 1; }
-          # The game's Linux build is the game's to keep portable (release.yml checks it): a
+          # The game's Linux build is the game's to keep portable: a
           # release linked to a Nix store is a warning here, not a broken launcher.
           soft() { if [[ "$RUNNER_OS" == "Linux" ]]; then "$@" || echo "::warning::$* failed"; else "$@"; fi; }
           if [[ "$RUNNER_OS" == "Windows" ]]; then
@@ -460,7 +456,7 @@ jobs:
     timeout-minutes: 10
     # The only job that holds the release signing key, a secret of the `release` environment, which only main's real
     # releases enter (dry runs sign with a throwaway key). It runs no code from the repository but
-    # tools/ci/sign_release.sh, which calls only the runner's sha256sum and OpenSSL (docs/release-flow.md).
+    # tools/ci/sign_release.sh, which calls only the runner's sha256sum and OpenSSL.
     # Every gate below asks for main == 'true' and dry_run == 'false': an empty or other answer is a dry run.
     environment: ${{ needs.decide.outputs.main == 'true' && needs.decide.outputs.dry_run == 'false' && 'release' || '' }}
     steps:

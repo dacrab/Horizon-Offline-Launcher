@@ -15,9 +15,9 @@ on:
   # launcher). verify is the check the queue waits for.
   merge_group:
     types: [checks_requested]
-  # A maintainer's try run of any branch here, without a pull request (docs/ci-runners.md#try-runs):
-  # `gh workflow run checks --ref <branch>` runs verify's parts on main's disks, which it never saves; the inputs add
-  # the jobs below that run by hand only. A fork cannot start it: dispatching takes write access to this repository.
+  # A maintainer's try run of any branch here, without a pull request:
+  # `gh workflow run checks --ref <branch>` runs verify's parts from scratch; the inputs add the jobs below that run
+  # by hand only. A fork cannot start it: dispatching takes write access to this repository.
   workflow_dispatch:
     inputs:
       windows:
@@ -39,24 +39,17 @@ permissions:
 concurrency:
   # A new push to a pull request replaces its running checks. On main, the running check finishes and only the
   # newest push waits behind it: GitHub cancels a waiting run when a newer one joins the group. A burst of merges
-  # queued ~100 main runs on 2026-11-09; the release follows the newest finished main run (docs/release-flow.md).
+  # queued ~100 main runs on 2026-11-09; the release follows the newest finished main run.
   group: checks-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # Test runs never reach the telemetry server: no live-count ping, no uploads (docs/telemetry.md).
   HORIZON_TELEMETRY_URL: "off"
-  # Whether a job saves its build folder's sticky disk (see verify below). Only main's pushes and the merge queue do;
-  # every pull request, a fork's too, and every hand-started run (any branch's) starts from what they built and its
-  # changes are discarded, so nothing a branch builds reaches main's disk. Forks once had a disk of their own, but
-  # pull_request jobs never save one (Blacksmith refuses), so it stayed empty and every fork's pull request built the
-  # workspace from scratch: 7-10 min per Rust part on 2026-11-17, against ~2 min for a branch of this repository on
-  # main's disk.
-  SAVE_BUILD_DISK: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'merge_group') && 'true' || 'false' }}
 
 jobs:
   # verify runs as one job per part, side by side, so a run takes as long as its slowest part, not the sum. It was two
   # jobs (the three short parts as steps of one) while GitHub's 20 concurrent jobs were what a burst of pull requests
-  # waited for; Blacksmith's runners are not in that pool. #18004's runs, both cold: the two jobs took 13.7 and 5.2
+  # waited for. #18004's runs, both cold: the two jobs took 13.7 and 5.2
   # min, the first with its 32 cores mostly idle (clippy 5.5, the server build's clippy 3.0, the launcher 2.3, the Python
   # tests 1.9, one after another).
   # `verify` itself is the check main requires: it waits for the parts and passes only when each passed or had nothing
@@ -64,8 +57,7 @@ jobs:
   # would count as passed. A failed part re-runs alone ("Re-run failed jobs"), not the others.
   # The Linux build parts print a load line (tools/ci/load_probe.sh) for choosing runner sizes.
   #
-  # The Linux parts run on GitHub-hosted runners. The upstream repository sends them to Blacksmith and its own
-  # self-hosted runners instead; those labels and the sticky build disks are gone here, so each part starts cold.
+  # Every part runs on GitHub-hosted runners, so each starts cold.
   # The long Rust test job restores a Swatinem cache (a cold workspace build on a 4-core runner outlasts the
   # hosted VM and is preempted); the other parts stay cold and finish in minutes.
   # Which parts a change reaches, decided on the smallest runner before the Rust parts start: a part that starts only to
@@ -149,10 +141,6 @@ jobs:
         id: queued
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/merge-queued
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: startsWith(runner.name, 'blacksmith-')
-        with:
-          python-version: '3.12'
       # A pull request or a merge group adds only its own commits to main, so it reads those; a push to main that the
       # merge queue didn't verify reads the whole history reachable from HEAD.
       - name: Keep game artifacts out of Git
@@ -166,14 +154,10 @@ jobs:
           if [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; then
             python tools/check_public_tree.py --range "$BASE_SHA..$HEAD_SHA"
           else
-            # Our own runners reuse their clone, which keeps its blob filter: fetch the blobs once in one pack.
-            if [ "$(git config --get remote.origin.promisor)" = true ]; then
-              git fetch --quiet --refetch --no-filter origin "$GITHUB_SHA"
-            fi
             python tools/check_public_tree.py --history
           fi
       # actionlint catches expression and syntax mistakes the vendored YAML parser's structural check cannot.
-      # Its version predates Blacksmith's `cache-mode` and GitHub's 2026 `concurrency.queue`, so those are ignored.
+      # Its version predates GitHub's 2026 `concurrency.queue`, so that is ignored.
       - name: Lint the workflows
         run: |
           version=1.7.12
@@ -181,16 +165,11 @@ jobs:
             "https://github.com/rhysd/actionlint/releases/download/v$version/actionlint_${version}_linux_amd64.tar.gz"
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -shellcheck= -ignore 'unexpected key "(cache-mode|queue)"'
-      # Some Python tests compile Rust with a bare `rustc` (GitHub's image has a default toolchain, our runners' own
-      # rustup homes may not), and the GPU tests find no adapter, so they return early. Our runners have Mesa's software
-      # Vulkan for parity and Blacksmith's image Mesa's llvmpipe, on which the GPU tests fail; a backend Linux lacks keeps
-      # the tests from both, so a pull request's verify doesn't depend on which pool took it (#8627).
-      - name: Our runners as GitHub's (a default Rust toolchain, no GPU)
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          echo "WGPU_BACKEND=dx12" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/actionlint" -shellcheck= -ignore 'unexpected key "queue"'
+      # The GPU tests would pick up Mesa's software Vulkan on the runner and fail; a backend Linux lacks keeps them
+      # from running (#8627).
+      - name: Skip GPU tests without a native Vulkan backend
+        run: echo "WGPU_BACKEND=dx12" >> "$GITHUB_ENV"
       # On a pull request, the next two checks compare with HEAD^1: the main that GitHub's merge commit puts the pull
       # request on. pull_request.base.sha is main at the pull request's last push and falls behind, so main's own
       # changes since then would count as the pull request's (#13874).
@@ -250,16 +229,6 @@ jobs:
         env:
           HOSTED: true
         run: tools/ci/install_rust.sh libasound2-dev libudev-dev
-      - name: Mount the build folder
-        if: startsWith(runner.name, 'blacksmith-')
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
-        with:
-          key: ${{ github.repository }}-verify-lint-own
-          path: ~/horizon-target
-          commit: ${{ env.SAVE_BUILD_DISK }}
-      - name: Build in it, rebuilding only what changed
-        if: startsWith(runner.name, 'blacksmith-')
-        run: tools/ci/build_folder.sh ~/horizon-target
       - name: Check formatting and lint
         env:
           TESTED: ${{ steps.queued.outputs.tested }}
@@ -335,16 +304,6 @@ jobs:
         env:
           HOSTED: true
         run: tools/ci/install_rust.sh
-      - name: Mount the build folder
-        if: startsWith(runner.name, 'blacksmith-')
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
-        with:
-          key: ${{ github.repository }}-verify-server-own
-          path: ~/horizon-target
-          commit: ${{ env.SAVE_BUILD_DISK }}
-      - name: Build in it, rebuilding only what changed
-        if: startsWith(runner.name, 'blacksmith-')
-        run: tools/ci/build_folder.sh ~/horizon-target
       - name: Lint the server build
         run: cargo +stable clippy -p horizon-client --lib --bins --locked --no-default-features -- -D warnings
       - name: Load probe
@@ -379,16 +338,6 @@ jobs:
         run: |
           tools/ci/install_rust.sh libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev \
             libasound2-dev libudev-dev
-      - name: Mount the build folder
-        if: startsWith(runner.name, 'blacksmith-')
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
-        with:
-          key: ${{ github.repository }}-verify-launcher-own
-          path: ~/horizon-target
-          commit: ${{ env.SAVE_BUILD_DISK }}
-      - name: Build in it, rebuilding only what changed
-        if: startsWith(runner.name, 'blacksmith-')
-        run: tools/ci/build_folder.sh ~/horizon-target
       - name: Check the launcher's formatting, lint and tests
         working-directory: launcher
         env:
@@ -423,41 +372,20 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/merge-queued
       # Before the next step, so that the toolchain downloads beside apt and the next step finds it installed.
-      - name: Install Rust toolchain, the ALSA and udev headers the client links against, and the mold linker
+      - name: Install Rust toolchain and the ALSA and udev headers the client links against
         env:
           HOSTED: true
-        run: tools/ci/install_rust.sh libasound2-dev libudev-dev mold
-      # As in verify-tree: a default toolchain and no GPU, so a part doesn't depend on which pool took it.
-      - name: Our runners as GitHub's (a default Rust toolchain, no GPU)
-        run: |
-          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-          rustup default stable
-          echo "WGPU_BACKEND=dx12" >> "$GITHUB_ENV"
+        run: tools/ci/install_rust.sh libasound2-dev libudev-dev
+      # As in verify-tree, skip GPU tests without a native Vulkan backend.
+      - name: Skip GPU tests without a native Vulkan backend
+        run: echo "WGPU_BACKEND=dx12" >> "$GITHUB_ENV"
       # A cold workspace build (the whole suite, doc tests included) outlasts a hosted 4-core VM and the runner is
       # preempted mid-compile; the cache makes every run after the first one short.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        if: runner.environment == 'github-hosted'
         with:
           shared-key: verify-test
-      - name: Mount the build folder
-        if: startsWith(runner.name, 'blacksmith-')
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
-        with:
-          key: ${{ github.repository }}-verify-test-own
-          path: ~/horizon-target
-          commit: ${{ env.SAVE_BUILD_DISK }}
-      - name: Build in it, rebuilding only what changed
-        if: startsWith(runner.name, 'blacksmith-')
-        run: tools/ci/build_folder.sh ~/horizon-target
-      # The mold linker, Blacksmith's runners only (installed above): linking the test binaries was a large part of this
-      # job. Rust uses its own lld on x86_64 Linux by default; -linker-features=-lld turns that off so mold's
-      # -fuse-ld applies. The same on every event, so the build folder's artifacts match between main and pull requests.
-      # The variable replaces .cargo/config.toml's rustflags, so it repeats the parallel front end (-Zthreads=8).
-      - name: Link with mold
-        if: startsWith(runner.name, 'blacksmith-')
-        run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C linker-features=-lld -C link-arg=-fuse-ld=mold -Zthreads=8" >> "$GITHUB_ENV"
       # Libraries, binaries and integration tests, then doc tests: not the ~275 examples, which verify-lint's clippy
-      # type-checks and the parity job builds and runs (they were most of this step's build and link time).
+      # type-checks (they were most of this step's build and link time).
       # cargo test --locked, not nextest: nextest's process per test reloads each binary's shared tables for every test, and on
       # these 4-core runners it was no faster (#4978).
       # Running every test costs ~35 s (#18025's cold run: unit tests 17 s, content-root 4 s, doc tests 13 s); the
@@ -572,72 +500,26 @@ jobs:
           # Nothing later pushes, and the pull request's code runs from here on: it needs no token.
           persist-credentials: false
       # apt beside rustup (tools/ci/install_rust.sh), as verify-test: one after the other they took 10-18 s here.
-      - name: Install Rust toolchain, the ALSA and udev headers the client links against, and the mold linker
+      - name: Install Rust toolchain and the ALSA and udev headers the client links against
         env:
           HOSTED: true
-        run: tools/ci/install_rust.sh libasound2-dev libudev-dev mold
-      - name: Our runners as GitHub's (a default Rust toolchain)
-        run: rustup default stable
-      # The disk's key and the snapshot folder keep their names from verify-mod-points, so the job keeps its warm
-      # build folder and stored snapshots.
-      - name: Mount the build folder
-        if: startsWith(runner.name, 'blacksmith-')
-        uses: useblacksmith/stickydisk@3f6be1451e3cad893b778bc93495c80452a5da26 # v1.7.2
-        with:
-          key: ${{ github.repository }}-verify-mod-points-own
-          path: ~/horizon-target
-          commit: ${{ env.SAVE_BUILD_DISK }}
-      - name: Build in it, rebuilding only what changed
-        if: startsWith(runner.name, 'blacksmith-')
-        run: tools/ci/build_folder.sh ~/horizon-target
-      # The same mold flags as verify-test's.
-      - name: Link with mold
-        if: startsWith(runner.name, 'blacksmith-')
-        run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C linker-features=-lld -C link-arg=-fuse-ld=mold -Zthreads=8" >> "$GITHUB_ENV"
-      # On main's pushes and in the merge queue, where the build folder's disk is saved (SAVE_BUILD_DISK), the job only
-      # builds what the check builds: the same cargo package, example, profile and features, in this folder, so a pull
-      # request's run finds the generator's crates and dependencies built. A pull request does the comparison.
-      # On Blacksmith those runs also run the generator and keep this commit's snapshot on the disk
-      # (mod-points-snapshots, by commit), and a pull request whose HEAD^1 is stored compares with it instead of
-      # building the base: the base side took 135-281 s in every pull request (#18840). Pull requests mount the disk
-      # but never save it (Blacksmith refuses), so none can leave a snapshot for another; our checks runners keep what
-      # a job leaves in the build folder, so there nothing is stored or read. Likewise the compiled layouts the surface
-      # report compares (wire-layouts, by commit), which also leaves the API crates built for a pull request's head.
-      - name: Warm the build folder with the generator, and keep this commit's mod API snapshot
+        run: tools/ci/install_rust.sh libasound2-dev libudev-dev
+      # On main's pushes and in the merge queue, prebuild both examples; a pull request does the comparison.
+      - name: Build the mod API examples
         if: github.event_name != 'pull_request'
-        env:
-          STORE: ${{ env.SAVE_BUILD_DISK == 'true' && startsWith(runner.name, 'blacksmith-') }}
         run: |
-          if [ "$STORE" = true ]; then
-            python3 tools/check_mod_api_unchanged.py --store-snapshot "$CARGO_TARGET_DIR/mod-points-snapshots"
-            # Only main's pushes store compiled layouts, not the merge queue: a baseline is main's own code.
-            if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
-              python3 tools/ci/surface_report.py --store-layouts "$CARGO_TARGET_DIR/wire-layouts"
-            else
-              cargo build --locked -p horizon-mod-api --example wire_layouts
-            fi
-          else
-            cargo build --locked -p horizon-mod-api-gen --example hook_snapshot
-            cargo build --locked -p horizon-mod-api --example wire_layouts
-          fi
+          cargo build --locked -p horizon-mod-api-gen --example hook_snapshot
+          cargo build --locked -p horizon-mod-api --example wire_layouts
       - name: The generated mod API stays as it was
         if: github.event_name == 'pull_request'
-        env:
-          HOSTED: true
-        run: |
-          if [ "$HOSTED" = true ]; then
-            python3 tools/check_mod_api_unchanged.py --base HEAD^1 --allow-added --snapshots "$CARGO_TARGET_DIR/mod-points-snapshots"
-          else
-            python3 tools/check_mod_api_unchanged.py --base HEAD^1 --allow-added
-          fi
+        run: python3 tools/check_mod_api_unchanged.py --base HEAD^1 --allow-added
       # The mod API surface of the merge base and of this tree, diffed (tools/ci/surface_report.py). With
       # tools/ci/surface.toml's gate on, a breaking change that no new note in crates/horizon-mod-vocab/changes/ names
       # fails, and so does a change that makes the game refuse wasm mods built before it: a changed wire layout of a
       # type that crosses, or an argument added to a hook (the check above compares the generated text, which
       # shows neither). horizon-stage is built from the package and profile the check built hook_snapshot from. The
-      # compiled layouts of HEAD^1 come from the store main's pushes fill, or are built by checking it out here, with its
-      # own wire_layouts example, and then this commit again. A base without the example is compared by source alone,
-      # with a warning.
+      # compiled layouts of HEAD^1 are built by checking it out here, with its own wire_layouts example, and then this
+      # commit again. A base without the example is compared by source alone, with a warning.
       - name: The mod API keeps what mods built before it use
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
@@ -893,7 +775,7 @@ jobs:
           export HORIZON_LAUNCHER_TRASH="$scratch/trash" HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
           export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
           cargo +stable test --release --locked
-  # JFR analysis uses JDK-generated fixture recordings on the self-hosted Linux runner.
+  # JFR analysis uses JDK-generated fixture recordings.
   # Start a manual checks dispatch with: gh workflow run checks --ref <branch> -f jfr=true.
   jfr-analysis:
     if: github.event_name == 'workflow_dispatch' && inputs.jfr

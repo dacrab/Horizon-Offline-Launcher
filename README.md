@@ -12,7 +12,8 @@ repository expecting official Horizon support.
 
 - Offline accounts and the offline launcher release flow (`offline-v*` releases).
 - CI runs on GitHub-hosted runners instead of the upstream Blacksmith and self-hosted pool.
-- Upstream release, parity, translation and governance automation is removed.
+- Upstream's Nightly/game release, hosted parity, translation and governance automation is removed;
+  fork builds are released unsigned through `offline-launcher-release.yml`.
 
 Everything else is the upstream project. The code is unchanged except for the
 fork-specific commits on `offline-accounts`.

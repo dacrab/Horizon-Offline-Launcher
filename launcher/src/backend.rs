@@ -18,7 +18,6 @@ pub const REPO: &str = "horizon-rust/horizon";
 pub fn issues_url() -> String {
     horizon_addresses::ISSUES.to_owned()
 }
-pub const README_URL: &str = horizon_addresses::LAUNCHER_README;
 /// The players' page on connecting an AI agent (the website's docs/agents.md).
 pub const AGENT_DOCS_URL: &str = "https://playhorizon.dev/docs/agents";
 /// This launcher's version: the release workflow sets `HORIZON_LAUNCHER_VERSION` from the
@@ -848,8 +847,6 @@ pub fn latest(releases: &[Release]) -> Option<&Release> {
     releases.iter().find(|r| r.asset.is_some())
 }
 
-/// The releases a launcher installs by itself: every one that is published as a release, so
-/// GitHub's latest when it comes out. The pre-releases of the old Alpha channel are left out.
 pub fn installable_updates(releases: &[Release]) -> Vec<Release> {
     releases.iter().filter(|r| !r.prerelease).cloned().collect()
 }

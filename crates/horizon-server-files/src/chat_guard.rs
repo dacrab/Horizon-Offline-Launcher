@@ -29,11 +29,6 @@ impl Place {
             Place::Book => "book",
         }
     }
-
-    /// Chat and commands: a muted player can't use them.
-    pub fn is_chat(self) -> bool {
-        matches!(self, Place::Chat | Place::Command)
-    }
 }
 
 /// What a hit leads to.

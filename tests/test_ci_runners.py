@@ -1,11 +1,4 @@
-"""Which jobs may run on our own runners (docs/ci-runners.md).
-
-- horizon-light (playhorizon's and other small runners, which refuse a fork's pull request): main's own scripts only.
-- horizon-checks (isolated runners; an approved fork's pull request ending in 0 runs there too): no secret and
-  no token that writes.
-- Neither takes a job that holds a secret or whose token can push, publish or start workflows: playhorizon is a
-  partner's server, and a checks runner keeps what a fork's job left behind.
-"""
+"""Checks on the CI workflows: verify gates, installer, try runs and native clippy."""
 import hashlib
 import json
 import os
@@ -22,14 +15,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github/workflows"
-LIGHT = ("horizon-light", "playhorizon-light", "playhorizon-ci")
-CHECKS = ("horizon-checks",)
-FORK_GUARD = "github.event.pull_request.head.repo.full_name == github.repository"
 # verify-scope decides on a small runner which of the launcher and Rust parts start; it goes where they go.
 VERIFY_PARTS = ("verify-scope", "verify-tree", "verify-lint", "verify-server", "verify-launcher", "verify-test",
                 "verify-mod-api")
 WINDOWS_WASM_JOB = "verify-windows-wasm-cache"
-# native-clippy runs on hosted Windows/macOS, so verify judges it alongside the pooled parts above.
+# native-clippy runs on hosted Windows/macOS, so verify judges it alongside the parts above.
 VERIFY_NEEDS = (*VERIFY_PARTS, WINDOWS_WASM_JOB, "native-clippy")
 # On Windows the bash on PATH is Git's; a bare "bash" there would be WSL's (tests/test_pr_ready.py).
 BASH = shutil.which("bash")
@@ -61,139 +51,11 @@ def gnu_date() -> bool:
         return False
 
 
-# verify's parts: our checks runners only with SELF_HOSTED_CI=all, Blacksmith's otherwise.
-ONLY_WITH_ALL = re.compile(r"^\$\{\{ vars\.SELF_HOSTED_CI == 'all' && fromJSON\('\[\"self-hosted\", \"linux\", "
-                           r"\"horizon-checks\"\]'\) \|\| 'blacksmith-\d+vcpu-ubuntu-2404' \}\}$")
-TRUSTED_WRITES = re.compile(r"^\s*(contents|actions|packages|id-token|deployments|attestations): write", re.M)
-# actions: write can start workflows too; cancel-on-close needs it to cancel runs and runs no checkout at all.
-CANCELS_RUNS = {"cancel-on-close.yml cancel"}
-
-
 def jobs(text):
     """(name, block) for each job of a workflow, by indentation (two spaces under `jobs:`)."""
     body = text.split("\njobs:\n", 1)[1]
     parts = re.split(r"^  ([A-Za-z0-9_-]+):\n", body, flags=re.M)
     return list(zip(parts[1::2], parts[2::2]))
-
-
-def triggers(text):
-    head = text.split("\njobs:\n", 1)[0]
-    on = re.search(r"^on:\n((?:[ #].*\n|\n)*)", head, re.M)
-    return set(re.findall(r"^  ([a-z_]+):", on.group(1), re.M)) if on else set()
-
-
-def runs_on(block):
-    """The job's runs-on value, a folded (`>-`) one included."""
-    lines = block.splitlines()
-    for i, line in enumerate(lines):
-        if line.strip().startswith("runs-on:"):
-            value = line.split("runs-on:", 1)[1].strip()
-            if value in (">-", ">", "|"):
-                indent = len(line) - len(line.lstrip()) + 2
-                # The folded lines right under it.
-                folded = []
-                for l in lines[i + 1:]:
-                    if not l.startswith(" " * indent):
-                        break
-                    folded.append(l.strip())
-                value = " ".join(folded)
-            return value
-    return ""
-
-
-def routed():
-    """(where, triggers, workflow text, job block, runs-on, pools) for every job that can run on our runners."""
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        text = path.read_text()
-        on = triggers(text)
-        for name, block in jobs(text):
-            value = runs_on(block)
-            pools = {pool for pool, labels in (("light", LIGHT), ("checks", CHECKS))
-                     if any(f'"{label}"' in value for label in labels)}
-            if pools:
-                yield f"{path.name} {name}", on, text, block, value, pools
-
-
-@unittest.skip("fork: GitHub-hosted runners only; the upstream self-hosted pool is gone")
-class OwnRunnerTests(unittest.TestCase):
-    def test_every_job_on_our_runners_can_go_back_to_github(self):
-        count = 0
-        for where, _, _, _, value, pools in routed():
-            count += 1
-            if ONLY_WITH_ALL.match(value):
-                continue
-            self.assertIn("vars.SELF_HOSTED_CI != 'off'", value, where)
-            # Both labels select a GitHub-hosted or Blacksmith Ubuntu runner when our pools are disabled.
-            self.assertRegex(value, r"\|\| '(?:ubuntu-(?:latest|24\.04)|blacksmith-\d+vcpu-ubuntu-2404)' \}\}$", where)
-            if "checks" in pools:
-                # SELF_HOSTED_CI=light: every checks job back to GitHub, the bots stay.
-                self.assertIn("vars.SELF_HOSTED_CI != 'light'", value, where)
-        self.assertGreaterEqual(count, 10)
-
-    def test_light_runners_take_main_code_only(self):
-        for where, on, _, block, _, pools in routed():
-            if "light" not in pools:
-                continue
-            if "pull_request" in on:
-                job_if = next((l for l in block.splitlines() if l.strip().startswith("if:")), "")
-                self.assertIn(FORK_GUARD, job_if, f"{where}: a fork's pull request")
-            if "pull_request_target" in on:
-                # main's code only: every checkout is main's.
-                self.assertEqual(block.count("uses: actions/checkout"), block.count("ref: main"), where)
-
-    def test_no_secret_or_writing_token_on_our_runners(self):
-        for where, _, text, block, _, pools in routed():
-            self.assertNotIn("secrets.", block, where)
-            self.assertNotIn("environment:", block, where)
-            head = text.split("\njobs:\n", 1)[0]
-            for part in (block, head):
-                writes = {m.group(1) for m in TRUSTED_WRITES.finditer(part)}
-                if where in CANCELS_RUNS:
-                    writes -= {"actions"}
-                    self.assertNotIn("actions/checkout", block, where)
-                self.assertEqual(writes, set(), where)
-            if "checks" in pools:
-                # A checks runner keeps what a fork's job left: its jobs' tokens write nothing at all.
-                self.assertNotRegex(block, r":\s*write", where)
-                self.assertNotRegex(head, r":\s*write", where)
-
-    def test_verify_parts_go_to_one_pool(self):
-        ci = dict(jobs((WORKFLOWS / "ci.yml").read_text()))
-        # Every part goes to our checks runners or every part to Blacksmith's (only the size differs); verify itself
-        # only waits for them.
-        for part in VERIFY_PARTS:
-            with self.subTest(part=part):
-                self.assertRegex(runs_on(ci[part]), ONLY_WITH_ALL)
-        self.assertIn(f"needs: [{', '.join(VERIFY_NEEDS)}]", ci["verify"])
-        # Never skipped: GitHub counts a skipped required check as passed.
-        self.assertIn("if: always()", ci["verify"])
-
-    def test_forks_reach_only_the_checks_runners(self):
-        # An approved fork's pull request ending in 0 runs on horizon-checks like this repository's own (GitHub's
-        # 20-job pool is not the only place it may wait). Never the light runners: every light job that a pull request
-        # can start carries the fork guard (test_light_runners_take_main_code_only), and ci.yml's two runs-on
-        # expressions (the other workflows keep their own guards) no longer test the head repository.
-        ci = dict(jobs((WORKFLOWS / "ci.yml").read_text()))
-        for name in VERIFY_PARTS:
-            self.assertNotIn("head.repo", runs_on(ci[name]), name)
-        for where, on, _, block, _, pools in routed():
-            if "light" in pools and "pull_request" in on:
-                job_if = next((l for l in block.splitlines() if l.strip().startswith("if:")), "")
-                self.assertIn(FORK_GUARD, job_if, where)
-
-    def test_only_the_checks_runners_take_forks(self):
-        script = (ROOT / "tools/ci/checks-runners.sh").read_text()
-        self.assertIn('[ "${HORIZON_RUNNER_POOL:-}" != checks ]', script)
-        self.assertIn('echo "HORIZON_RUNNER_POOL=checks"', script)
-        # Only inside the branch of the runner that has the rust toolchain (the checks runner), never the light ones.
-        env = script.split('echo "HORIZON_RUNNER_POOL=checks"')[0].rsplit("if [", 1)[1]
-        self.assertTrue(env.startswith(' "$label" = playhorizon-ci'), env)
-
-    def test_the_light_runners_refuse_forks_themselves(self):
-        script = (ROOT / "tools/ci/checks-runners.sh").read_text()
-        self.assertIn("ACTIONS_RUNNER_HOOK_JOB_STARTED=$shared/job-started.sh", script)
-        self.assertIn('.pull_request.head.repo.full_name // "unknown"', script)
-        self.assertIn('if [ "$head" != "${GITHUB_REPOSITORY:-}" ]', script)  # refuses unless HORIZON_RUNNER_POOL=checks
 
 
 class VerifyGateTests(unittest.TestCase):
@@ -484,30 +346,24 @@ class InstallRustTests(unittest.TestCase):
 
 
 class TryRunTests(unittest.TestCase):
-    """A maintainer's hand-started `checks` run of a branch (docs/ci-runners.md#try-runs) saves no sticky disk, no
-    Rust cache, and holds no secret: only main's pushes and the merge queue write what pull requests start from."""
+    """A maintainer's hand-started `checks` run of a branch saves no cache and holds no secret."""
 
-    def test_only_mains_pushes_and_the_merge_queue_save_a_build_disk(self):
+    def test_no_removed_build_disk_steps_remain(self):
         text = (WORKFLOWS / "ci.yml").read_text()
-        # Every disk's `commit:` is this variable (tests/test_ci_source_mtimes.py).
-        self.assertIn("  SAVE_BUILD_DISK: ${{ ((github.event_name == 'push' && github.ref == 'refs/heads/main') || "
-                      "github.event_name == 'merge_group') && 'true' || 'false' }}\n", text)
+        for dead in ("SAVE_BUILD_DISK", "stickydisk", "build_folder.sh", "blacksmith-"):
+            self.assertNotIn(dead, text)
         self.assertNotIn("secrets.", text)
 
-    def test_mod_api_snapshots_are_kept_only_on_mains_disk(self):
-        # A pull request compares with a stored snapshot of its base, so none of its jobs may store one: only the runs
-        # that save the disk, and only on Blacksmith, whose disk a pull request mounts but cannot save (our checks
-        # runners keep what any job leaves in the build folder).
+    def test_mod_api_examples_and_pr_comparison(self):
         steps = dict(jobs((WORKFLOWS / "ci.yml").read_text()))["verify-mod-api"].split("\n      - ")
-        store = [step for step in steps if "--store-snapshot" in step]
-        read = [step for step in steps if "--snapshots" in step]
-        self.assertEqual((len(store), len(read)), (1, 1))
-        self.assertIn("if: github.event_name != 'pull_request'\n", store[0])
-        self.assertIn("STORE: ${{ env.SAVE_BUILD_DISK == 'true' && startsWith(runner.name, 'blacksmith-') }}\n",
-                      store[0])
-        self.assertIn('if [ "$STORE" = true ]; then\n', store[0])
-        self.assertIn("HOSTED: true\n", read[0])
-        self.assertIn('if [ "$HOSTED" = true ]; then\n', read[0])
+        warm = [step for step in steps if "--example hook_snapshot" in step]
+        read = [step for step in steps if "--base HEAD^1 --allow-added" in step]
+        self.assertEqual((len(warm), len(read)), (1, 1))
+        self.assertIn("if: github.event_name != 'pull_request'\n", warm[0])
+        self.assertNotIn("--store-snapshot", warm[0])
+        self.assertIn("horizon-mod-api --example wire_layouts", warm[0])
+        self.assertIn("if: github.event_name == 'pull_request'\n", read[0])
+        self.assertNotIn("--snapshots", read[0])
 
     def test_the_surface_report_gates_pull_requests_beside_the_mod_api_check(self):
         # The surface report left with the fork's gate workflow (878ac391) and with it the only pull request check
@@ -522,15 +378,8 @@ class TryRunTests(unittest.TestCase):
         self.assertIn("HORIZON_STAGE_TOOL=", report[0])
         self.assertIn("EVENT: ${{ github.event_name }}\n", report[0])
         self.assertNotIn("continue-on-error", report[0])
-        # The base's compiled layouts come from the store main's runs fill (wire-layouts, by commit).
         self.assertIn('WIRE_LAYOUTS_STORE="${CARGO_TARGET_DIR:-$PWD/target}/wire-layouts"', report[0])
-        store = [step for step in steps if "--store-layouts" in step]
-        self.assertEqual(len(store), 1)
-        self.assertIn("if: github.event_name != 'pull_request'", store[0])
-        self.assertIn('--store-layouts "$CARGO_TARGET_DIR/wire-layouts"', store[0])
-        # Only a push to main stores one: the merge queue saves the disk too.
-        self.assertIn('if [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then\n'
-                      '              python3 tools/ci/surface_report.py --store-layouts', store[0])
+        self.assertFalse(any("--store-layouts" in step for step in steps))
 
     def test_the_windows_build_runs_by_hand_and_saves_no_cache(self):
         block = dict(jobs((WORKFLOWS / "ci.yml").read_text()))["windows-x64"]
@@ -545,7 +394,7 @@ class TryRunTests(unittest.TestCase):
 
 
 class NativeClippyTests(unittest.TestCase):
-    """native-clippy lints the platform-specific crates on hosted Windows and Blacksmith macOS. It follows verify-lint's Rust
+    """native-clippy lints the platform-specific crates on hosted Windows and macOS. It follows verify-lint's Rust
     answer, and the required verify aggregate judges it like the other parts that may be left out."""
 
     @classmethod

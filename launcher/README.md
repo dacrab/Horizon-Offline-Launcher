@@ -1,5 +1,7 @@
 # Horizon launcher
 
+> This fork's offline accounts and unsigned release flow are described in the [root README](../README.md) and [docs/release-flow.md](../docs/release-flow.md).
+
 A small desktop app that installs Horizon builds, prepares them from your own copy of
 Minecraft, and starts the client or a dedicated server. Built with [GPUI Fast](https://github.com/longbridge/gpui-fast),
 a fork of Zed's UI framework [GPUI](https://www.gpui.rs) that draws unchanged views from the last frame;

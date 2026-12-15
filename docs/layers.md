@@ -317,8 +317,8 @@ context for HUD and chat overlays, a settings page) comes with that type's platf
 that belongs to one subsystem (an input source, the compositor) lives in the engine crate that owns it, with the
 same shape: registered before the game runs, read-only after.
 
-**What players get.** The release builds (`tools/ci/build-musl.sh`)
-build `horizon-official` and ship it as `horizon-client`, the name the launcher and players know. A game with
+**What players get.** The release builds build `horizon-official` and ship it as `horizon-client`, the name the
+launcher and players know. A game with
 native mods runs the client SDK's fixed executable, which calls `horizon_official::register()` too: the SDK build
 links the official parts into it from the game library's own build (`tools/prebuilt_game.py`, `api_route`), and its
 start check fails a client executable without them or a server one with them. The dedicated server build

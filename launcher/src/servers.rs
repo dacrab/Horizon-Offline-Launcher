@@ -111,13 +111,6 @@ pub fn forget(dir: &Path) -> Result<(), String> {
     save_list(&all)
 }
 
-/// Takes a server on another computer off the list; nothing there changes.
-pub fn forget_remote(host: &str, dir: &Path) -> Result<(), String> {
-    let mut all = list();
-    all.retain(|e| e.host.as_deref() != Some(host) || e.dir != dir);
-    save_list(&all)
-}
-
 /// Removes a registered, stopped server, retaining its files in the system trash.
 pub fn delete(dir: &Path) -> Result<(), String> {
     if !list().iter().any(|entry| entry.dir == dir) {

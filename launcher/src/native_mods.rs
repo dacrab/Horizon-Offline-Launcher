@@ -244,15 +244,6 @@ impl Plan {
     }
 }
 
-/// What a cargo output line says about the compile.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Cargo {
-    /// `Compiling name vX`: a crate started.
-    Compiling(String),
-    /// Cargo's progress bar, `Building [===>   ] 12/430: names`: units done, and in all.
-    Progress(usize, usize),
-}
-
 /// `line` without terminal escape sequences (`ESC [ ... letter`).
 fn without_escapes(line: &str) -> String {
     let mut plain = String::new();
@@ -271,29 +262,6 @@ fn without_escapes(line: &str) -> String {
         }
     }
     plain
-}
-
-/// Cargo's events in one line of its standard error. With `CARGO_TERM_PROGRESS_WHEN=always` the
-/// progress bar is redrawn with carriage returns, so a line holds several pieces.
-pub fn parse_cargo(line: &str) -> Vec<Cargo> {
-    let mut out = Vec::new();
-    for piece in without_escapes(line).split('\r') {
-        let piece = piece.trim();
-        if let Some(name) = piece.strip_prefix("Compiling ") {
-            out.push(Cargo::Compiling(
-                name.split_whitespace().next().unwrap_or(name).to_owned(),
-            ));
-        } else if let Some(bar) = piece.strip_prefix("Building [") {
-            let counts = bar.split_once("] ").map(|(_, rest)| rest).unwrap_or("");
-            let counts = counts.split(':').next().unwrap_or("");
-            if let Some((done, total)) = counts.split_once('/') {
-                if let (Ok(done), Ok(total)) = (done.trim().parse(), total.trim().parse()) {
-                    out.push(Cargo::Progress(done, total));
-                }
-            }
-        }
-    }
-    out
 }
 
 /// What of `line` the build log keeps: all of it but cargo's progress bar, whose redraws are
@@ -6197,29 +6165,9 @@ mod tests {
     }
 
     #[test]
-    fn cargos_output_gives_the_crate_and_the_progress() {
-        assert_eq!(
-            parse_cargo("   Compiling serde v1.0.228"),
-            vec![Cargo::Compiling("serde".into())]
-        );
-        assert_eq!(
-            parse_cargo("   Building [==>        ] 12/430: serde, syn"),
-            vec![Cargo::Progress(12, 430)]
-        );
-        // The bar is redrawn with carriage returns and escapes, then the next line follows.
-        assert_eq!(
-            parse_cargo(
-                "   Building [=>   ] 3/9: a\r\x1b[K   Building [==>  ] 4/9: b\r      \r   Compiling b v0.1.0"
-            ),
-            vec![
-                Cargo::Progress(3, 9),
-                Cargo::Progress(4, 9),
-                Cargo::Compiling("b".into())
-            ]
-        );
-        assert!(parse_cargo("warning: unused variable").is_empty());
-        assert!(parse_cargo("    Finished `fast` profile in 1m").is_empty());
-        // The log leaves out the progress bar, never what follows it on the same line.
+    fn cargo_log_text_leaves_out_the_progress_bar() {
+        // The bar is redrawn with carriage returns and escapes; the log leaves it out, never
+        // what follows it on the same line.
         assert_eq!(log_text("   Building [=>   ] 3/9: a"), None);
         assert_eq!(log_text("\x1b[K"), None);
         assert_eq!(
