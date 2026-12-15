@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 /// The repository's name of `version` (as players name it: `47.3.0`) for `minecraft`:
@@ -253,10 +253,8 @@ fn steps(profile: &Value, data: &HashMap<String, String>, dir: &Path) -> Result<
         let mut outputs = Vec::new();
         for (file, sha1) in processor["outputs"].as_object().into_iter().flatten() {
             let sha1 = sha1.as_str().ok_or("A processor's output has no sha1")?;
-            outputs.push((
-                PathBuf::from(value(file, data, &libraries)?),
-                value(sha1, data, &libraries)?,
-            ));
+            let file = value(file, data, &libraries)?;
+            outputs.push((output_path(&file, dir)?, value(sha1, data, &libraries)?));
         }
         let mut classpath = Vec::new();
         for name in processor["classpath"].as_array().into_iter().flatten() {
@@ -276,6 +274,39 @@ fn steps(profile: &Value, data: &HashMap<String, String>, dir: &Path) -> Result<
         });
     }
     Ok(steps)
+}
+
+/// A processor's output, joined to the install `dir` when relative and checked lexically to
+/// stay inside it: a hostile profile's `{ROOT}/../..` or absolute path must not reach a file a
+/// sha1 mismatch would then delete.
+fn output_path(raw: &str, dir: &Path) -> Result<PathBuf, String> {
+    let mut path = PathBuf::new();
+    for part in dir.join(raw).components() {
+        match part {
+            Component::ParentDir => {
+                path.pop();
+            }
+            Component::CurDir => {}
+            other => path.push(other.as_os_str()),
+        }
+    }
+    let mut root = PathBuf::new();
+    for part in dir.components() {
+        match part {
+            Component::ParentDir => {
+                root.pop();
+            }
+            Component::CurDir => {}
+            other => root.push(other.as_os_str()),
+        }
+    }
+    if path.starts_with(&root) {
+        Ok(path)
+    } else {
+        Err(format!(
+            "A processor's output {raw:?} is outside the game folder"
+        ))
+    }
 }
 
 /// Runs the client's processors on `java`.

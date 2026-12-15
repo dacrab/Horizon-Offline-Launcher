@@ -2046,6 +2046,20 @@ impl Game<'_> {
             .filter(|b| png_size(b) == Some((64, 64)));
         // Behind a Velocity proxy: `forwarding.secret` in the server folder, like the proxy's own file.
         let forwarding_secret = forwarding_secret(online.is_some())?;
+        if online.is_none()
+            && forwarding_secret.is_none()
+            && let Ok(lists) = lists.lock()
+            && !lists.ops.is_empty()
+        {
+            log(
+                "WARN",
+                &format!(
+                    "online-mode is off and ops.json names {} operator(s): with no proxy forwarding, \
+                     anyone may log in under an operator's name and take its permissions",
+                    lists.ops.entries().len()
+                ),
+            );
+        }
         // `[transfer]` on: a player's only way in must be the proxy, or one who joins this server
         // directly finds the older copy of itself that a hand-over left here, and items double.
         let transfers = self

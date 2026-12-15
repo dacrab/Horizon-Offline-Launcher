@@ -23,6 +23,20 @@ fn a_version_has_its_repository_name() {
     );
 }
 
+#[test]
+fn a_processor_output_outside_the_game_folder_is_refused() {
+    let root = std::env::temp_dir().join(format!("horizon-forge-output-{}", std::process::id()));
+    let dir = root.join("mc");
+    let absolute = format!("'{}'", root.join("escape.jar").display());
+    for output in ["'../../escape.jar'", absolute.as_str()] {
+        let mut outputs = serde_json::Map::new();
+        outputs.insert(output.to_string(), Value::String("0".repeat(40)));
+        let profile = json!({"processors": [{"jar": "net.x:patcher:1", "outputs": outputs}]});
+        let error = steps(&profile, &HashMap::new(), &dir).unwrap_err();
+        assert!(error.contains("outside the game folder"), "{error}");
+    }
+}
+
 fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, body) in entries {

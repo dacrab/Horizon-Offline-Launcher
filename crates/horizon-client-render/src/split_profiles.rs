@@ -25,11 +25,19 @@ const SHOWN: usize = 4;
 pub mod store;
 pub const NAME_MAX: usize = 16;
 
-/// A player name a server takes, and so a profile's folder name: 3 to 16 letters, digits or
-/// underscores.
+/// A player name a server takes, and so a profile's folder name: 1 to 16 printable ASCII
+/// characters, with spaces allowed inside the name (offline accounts like "Player One").
 pub fn valid_name(name: &str) -> bool {
-    (3..=NAME_MAX).contains(&name.len())
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    let bytes = name.as_bytes();
+    (1..=NAME_MAX).contains(&bytes.len())
+        && bytes.first() != Some(&b' ')
+        && bytes.last() != Some(&b' ')
+        // The name is a folder under the profiles root (`store::create`), so it cannot be a
+        // separator, a parent, or a character Windows refuses in a name.
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && bytes.iter().all(|b| (33..127).contains(b) || *b == b' ')
 }
 
 /// The first player's name for every open profile page, whose offline file is read once a second:
@@ -632,10 +640,19 @@ mod tests {
     #[test]
     fn profile_names_are_player_names() {
         assert!(valid_name("Steve_2"));
+        assert!(valid_name("Player One"));
         assert!(!valid_name(""));
-        assert!(!valid_name("ab"));
-        assert!(!valid_name("has space"));
+        assert!(!valid_name(" leading"));
+        assert!(!valid_name("trailing "));
+        assert!(!valid_name("bad\u{7}"));
         assert!(!valid_name("seventeen_chars_x"));
+        // A profile's name is its folder: no parent, no separator, nothing Windows refuses.
+        assert!(!valid_name(".."));
+        assert!(!valid_name("."));
+        assert!(!valid_name("a/b"));
+        assert!(!valid_name("a\\b"));
+        assert!(!valid_name("Dr: Steve"));
+        assert!(valid_name("Dr. Steve"));
     }
 
     fn atlas() -> HudAtlas {

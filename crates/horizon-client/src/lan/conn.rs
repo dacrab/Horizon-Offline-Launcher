@@ -409,9 +409,14 @@ pub fn component_tag(v: &crate::server::json::Json) -> horizon_core::nbt::Tag {
     }
 }
 
-/// StringUtil.isValidPlayerName.
+/// StringUtil.isValidPlayerName, except that spaces inside the name are allowed: this fork's
+/// offline accounts may be "Player One" (the launcher's offline names).
 pub fn valid_name(name: &str) -> bool {
-    (1..=16).contains(&name.len()) && name.chars().all(|c| c as u32 > 32 && (c as u32) < 127)
+    let bytes = name.as_bytes();
+    (1..=16).contains(&bytes.len())
+        && bytes.first() != Some(&b' ')
+        && bytes.last() != Some(&b' ')
+        && bytes.iter().all(|b| (33..127).contains(b) || *b == b' ')
 }
 
 thread_local! {
@@ -636,7 +641,7 @@ impl PlayerSender {
         transport: Arc<Transport>,
     ) -> (Self, impl Fn() -> Vec<Vec<u8>>) {
         let pending = Arc::default();
-        let outbox = io_pool::Outbox::new(Arc::clone(&pending), false).unwrap();
+        let outbox = io_pool::Outbox::new(Arc::clone(&pending), false, None).unwrap();
         let inspect = outbox.clone();
         let sender = Self {
             payload_transport: transport,
@@ -3024,7 +3029,11 @@ fn play(
     // Counted as reaching play once the game has the player, below.
     let before_play = counted.as_ref().map(|counted| counted.3.clone());
     let pending = Arc::new(AtomicUsize::new(0));
-    let outbox = match io_pool::Outbox::new(pending.clone(), !c.is_memory()) {
+    let outbox = match io_pool::Outbox::new(
+        pending.clone(),
+        !c.is_memory(),
+        Some(shared.outbox_budget.clone()),
+    ) {
         Ok(outbox) => outbox,
         Err(e) => {
             log::warn!("[lan] {e}");
@@ -3092,6 +3101,7 @@ fn play(
         undrained,
         packet_counts,
         deferred: None,
+        unknown: UnknownFlood::new(Instant::now()),
         far,
     };
     // The ServerPlayer is made with the configuration's client information (updateOptions).
@@ -3156,6 +3166,8 @@ struct PlayConn {
     packet_counts: Arc<super::packet_counts::PacketCounts>,
     /// Already-decoded play event awaiting ingress budget after `Refusal::Pressure`.
     deferred: Option<NetEvent>,
+    /// This connection's unknown-packet allowance for the current tick.
+    unknown: UnknownFlood,
     /// Its far terrain requests are answered on this thread, not by the tick.
     far: Option<Arc<crate::lod_net::Seat>>,
 }
@@ -3371,6 +3383,14 @@ impl io_pool::Session for PlayConn {
                     }
                     packet => packet,
                 };
+                // A flood of ids the protocol does not have waits for the next tick instead of
+                // filling the queue every connection shares.
+                if let play::Serverbound::Unknown(id, _) = &p
+                    && *id != COMMAND_SUGGESTION
+                    && !self.unknown.allow(now)
+                {
+                    return Verdict::Go;
+                }
                 // Bounded here, where packets are made, not only where the hub drains them.
                 if !self.undrained.handed(payload.len()) {
                     return kick(undrained_exceeded(&self.shared, &self.name));
@@ -3470,6 +3490,35 @@ impl PacketRate {
         };
         self.received = self.received.saturating_add(1);
         exceeded
+    }
+}
+
+/// Unknown play packet ids a connection may put on the shared ingress queue per tick: a few
+/// from a newer client, never enough to crowd out another player's packets.
+const UNKNOWN_PER_TICK: u32 = 4;
+/// The interval one such tick spans.
+const UNKNOWN_TICK: Duration = Duration::from_millis(50);
+
+/// A connection's unknown-packet allowance for the current tick.
+struct UnknownFlood {
+    since: Instant,
+    count: u32,
+}
+impl UnknownFlood {
+    fn new(now: Instant) -> Self {
+        Self {
+            since: now,
+            count: 0,
+        }
+    }
+    /// Whether another unknown packet may go in the queue now: false past the per-tick cap.
+    fn allow(&mut self, now: Instant) -> bool {
+        if now.duration_since(self.since) >= UNKNOWN_TICK {
+            self.since = now;
+            self.count = 0;
+        }
+        self.count += 1;
+        self.count <= UNKNOWN_PER_TICK
     }
 }
 
@@ -5652,6 +5701,7 @@ mod tests {
             undrained: Arc::default(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         // The bodies after the packets' one-byte VarInt ids.
@@ -5751,6 +5801,7 @@ mod tests {
             undrained: Arc::default(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: Some(seat),
         };
         let lod = |data: Vec<u8>| {
@@ -5939,6 +5990,7 @@ mod tests {
             undrained: Arc::default(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         let answer = |c: &mut PlayConn, id: i64| c.packet(KEEP_ALIVE, id.to_be_bytes().to_vec());
@@ -5995,6 +6047,7 @@ mod tests {
             undrained: Arc::default(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         // The body after the packet's one-byte VarInt id.
@@ -6057,9 +6110,12 @@ mod outgoing_budget_tests {
     use horizon_protocol::connection::Framing;
     fn sender(framing: Framing) -> PlayerSender {
         let pending = Arc::default();
-        let outbox =
-            io_pool::Outbox::new(Arc::clone(&pending), !matches!(framing, Framing::Memory))
-                .unwrap();
+        let outbox = io_pool::Outbox::new(
+            Arc::clone(&pending),
+            !matches!(framing, Framing::Memory),
+            None,
+        )
+        .unwrap();
         PlayerSender {
             payload_transport: Transport::empty(),
             hidden_cauldron_kind: None,
@@ -6462,6 +6518,84 @@ mod handshake_hook_tests {
         assert!(lan.shared.handshake.take().is_empty());
     }
     #[test]
+    fn an_unknown_packet_flood_is_capped_per_connection() {
+        let now = Instant::now();
+        let mut flood = UnknownFlood::new(now);
+        for _ in 0..UNKNOWN_PER_TICK {
+            assert!(flood.allow(now));
+        }
+        assert!(!flood.allow(now), "past the cap");
+        assert!(flood.allow(now + UNKNOWN_TICK), "the next tick's allowance");
+    }
+
+    /// A connection flooding unknown packet ids cannot push another's queued packet out of the
+    /// shared ingress channel: only a few of its packets go in per tick.
+    #[test]
+    fn an_unknown_flood_does_not_displace_another_connections_packet() {
+        use io_pool::{Session, Verdict};
+        let lan = lan();
+        let play_conn = |conn, uuid| PlayConn {
+            payload_sender: PlayerSender::disabled(),
+            payload_transport: Transport::empty(),
+            conn,
+            shared: lan.shared.clone(),
+            uuid,
+            name: "p".to_owned(),
+            required_pack: false,
+            rate: None,
+            watch: Arc::new(KeepAliveWatch {
+                start: Instant::now(),
+                alive: Arc::new(AtomicI64::new(-1)),
+            }),
+            latency: Arc::new(AtomicI32::new(0)),
+            sent_at: None,
+            next_keep_alive: Instant::now(),
+            counted: None,
+            undrained: Arc::new(Undrained::default()),
+            packet_counts: Arc::default(),
+            deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
+            far: None,
+        };
+        let mut victim = play_conn(1, 1);
+        let mut flooder = play_conn(2, 2);
+        let teleport = play::Serverbound::AcceptTeleportation(play::AcceptTeleportation {
+            id: 42,
+            x: 0.0,
+            y: 0.0,
+            z: 0.0,
+            yaw: 0.0,
+            pitch: 0.0,
+        })
+        .encode();
+        assert!(matches!(
+            victim.packet(i32::from(teleport[0]), teleport[1..].to_vec()),
+            Verdict::Go
+        ));
+        for _ in 0..100 {
+            assert!(matches!(flooder.packet(999, vec![0]), Verdict::Go));
+        }
+        let events: Vec<NetEvent> = lan
+            .poll()
+            .into_iter()
+            .map(|receipt| receipt.into_parts().0)
+            .collect();
+        assert!(matches!(
+            events.first(),
+            Some(NetEvent::Packet(1, p, _))
+                if matches!(p.as_ref(), play::Serverbound::AcceptTeleportation(_))
+        ));
+        let flooded = events
+            .iter()
+            .filter(|e| matches!(e, NetEvent::Packet(2, _, _)))
+            .count();
+        assert!(
+            (1..100).contains(&flooded),
+            "{flooded} unknown packets queued"
+        );
+    }
+
+    #[test]
     fn play_conn_defers_packet_on_ingress_pressure_and_flushes_when_drained() {
         use io_pool::{Session, Verdict};
         let lan = lan();
@@ -6490,6 +6624,7 @@ mod handshake_hook_tests {
             undrained: undrained.clone(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         let encoded = play::Serverbound::AcceptTeleportation(play::AcceptTeleportation {
@@ -6548,6 +6683,7 @@ mod handshake_hook_tests {
             undrained: undrained.clone(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         // Reserved, never written: the charge is the capacity, not touched pages.
@@ -6591,6 +6727,7 @@ mod handshake_hook_tests {
             undrained: undrained.clone(),
             packet_counts: Arc::default(),
             deferred: None,
+            unknown: UnknownFlood::new(Instant::now()),
             far: None,
         };
         let encoded = play::Serverbound::AcceptTeleportation(play::AcceptTeleportation {

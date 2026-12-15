@@ -493,6 +493,8 @@ pub struct Shared {
     pub far: Option<crate::lod_net::Front>,
     motd: Mutex<String>,
     max_players: AtomicUsize,
+    /// The bytes every play outbox may hold between them (`max_players` × 16 MiB).
+    outbox_budget: Arc<io_pool::OutboxBudget>,
     hide_online_players: AtomicBool,
     enable_status: AtomicBool,
     /// `DedicatedServer.setAcceptsTransfers`: whether a login by transfer from another server
@@ -708,6 +710,7 @@ impl Shared {
     /// `PlayerList.setMaxPlayers`: change the limit used by new logins and status responses.
     pub fn set_max_players(&self, max_players: usize) {
         self.max_players.store(max_players, Ordering::Relaxed);
+        self.outbox_budget.set_max_players(max_players);
     }
     /// `DedicatedServer.setHidesOnlinePlayers`: change whether status responses include player names.
     pub fn hide_online_players(&self) -> bool {
@@ -982,6 +985,7 @@ impl Lan {
             events: tx,
             motd: Mutex::new(config.motd.clone()),
             max_players: AtomicUsize::new(config.max_players),
+            outbox_budget: io_pool::OutboxBudget::new(config.max_players),
             hide_online_players: AtomicBool::new(hide_online_players),
             enable_status: AtomicBool::new(enable_status),
             accepts_transfers: AtomicBool::new(config.accepts_transfers),

@@ -21,6 +21,8 @@ use std::{
 
 /// Packets queued for one network client beyond this many bytes disconnect it.
 pub(super) const MAX_PENDING: usize = 96 << 20;
+/// What each player's share of the shared outbox budget may hold.
+const OUTBOX_SHARE: usize = 16 << 20;
 /// How often a thread looks at its connections' clocks: keep-alives,
 /// timeouts and the closes that wait for a disconnect's last bytes.
 const SWEEP: Duration = Duration::from_millis(100);
@@ -93,15 +95,49 @@ pub(super) fn charge(retained: usize) -> usize {
     retained.saturating_add(std::mem::size_of::<Queued>() * 2)
 }
 
+/// The outbox bytes every capped connection of one server may hold between them: past it the
+/// sender that crosses closes, so stalled clients cannot queue up gigabytes together.
+pub(super) struct OutboxBudget {
+    used: AtomicUsize,
+    limit: AtomicUsize,
+}
+impl OutboxBudget {
+    pub(super) fn new(max_players: usize) -> Arc<Self> {
+        let limit = max_players.saturating_mul(OUTBOX_SHARE).max(MAX_PENDING);
+        Arc::new(Self {
+            used: AtomicUsize::new(0),
+            limit: AtomicUsize::new(limit),
+        })
+    }
+    #[cfg(test)]
+    fn with_limit(limit: usize) -> Arc<Self> {
+        Arc::new(Self {
+            used: AtomicUsize::new(0),
+            limit: AtomicUsize::new(limit),
+        })
+    }
+    pub(super) fn set_max_players(&self, max_players: usize) {
+        let limit = max_players.saturating_mul(OUTBOX_SHARE).max(MAX_PENDING);
+        self.limit.store(limit, Ordering::Relaxed);
+    }
+    fn crossed(&self) -> bool {
+        self.used.load(Ordering::Relaxed) > self.limit.load(Ordering::Relaxed)
+    }
+}
+
 pub(super) struct Queued {
     body: Body,
     prepared: bool,
     pending: Arc<AtomicUsize>,
+    budget: Option<Arc<OutboxBudget>>,
     cost: usize,
 }
 impl Drop for Queued {
     fn drop(&mut self) {
         self.pending.fetch_sub(self.cost, Ordering::Relaxed);
+        if let Some(budget) = &self.budget {
+            budget.used.fetch_sub(self.cost, Ordering::Relaxed);
+        }
     }
 }
 
@@ -116,10 +152,13 @@ pub(super) struct Outbox {
     queue: Mutex<Queue>,
     /// The bytes queued and not framed yet (`PlayerSender::pending`).
     pending: Arc<AtomicUsize>,
-    /// Whether [`MAX_PENDING`] applies. A client in this process (a memory connection) reads
-    /// what it is sent as it comes, and a join's first view can pass the limit in one burst.
-    /// The reader is this process: if it stopped reading, that would be a bug of its own.
+    /// Whether [`MAX_PENDING`] and the shared [`OutboxBudget`] apply. A client in this process (a
+    /// memory connection) reads what it is sent as it comes, and a join's first view can pass the
+    /// limit in one burst. The reader is this process: if it stopped reading, that would be a bug
+    /// of its own.
     capped: bool,
+    /// The total every capped outbox of the server shares, when it has one.
+    budget: Option<Arc<OutboxBudget>>,
     worker: Arc<Worker>,
 }
 impl Outbox {
@@ -146,7 +185,11 @@ impl Outbox {
         }
     }
     /// An outbox on the least busy network thread, started the first time.
-    pub(super) fn new(pending: Arc<AtomicUsize>, capped: bool) -> Result<Arc<Self>, String> {
+    pub(super) fn new(
+        pending: Arc<AtomicUsize>,
+        capped: bool,
+        budget: Option<Arc<OutboxBudget>>,
+    ) -> Result<Arc<Self>, String> {
         let workers = &pool()?.workers;
         let worker = workers
             .iter()
@@ -158,6 +201,7 @@ impl Outbox {
             queue: Mutex::default(),
             pending,
             capped,
+            budget: capped.then_some(budget).flatten(),
             worker: worker.clone(),
         }))
     }
@@ -190,18 +234,22 @@ impl Outbox {
             (_, None) => {
                 q.bodies.reserve(bodies.len());
                 for body in bodies.drain(..) {
+                    let cost = charge(body.retained());
+                    if let Some(budget) = &self.budget {
+                        budget.used.fetch_add(cost, Ordering::Relaxed);
+                    }
                     q.bodies.push(Queued {
-                        cost: charge(body.retained()),
+                        cost,
                         body,
                         prepared: false,
                         pending: self.pending.clone(),
+                        budget: self.budget.clone(),
                     });
                 }
-                q.end = if self.capped && self.pending.load(Ordering::Relaxed) > MAX_PENDING {
-                    Some(End::Close)
-                } else {
-                    end
-                };
+                let over = self.capped
+                    && (self.pending.load(Ordering::Relaxed) > MAX_PENDING
+                        || self.budget.as_ref().is_some_and(|b| b.crossed()));
+                q.end = if over { Some(End::Close) } else { end };
             }
             (_, Some(End::Disconnect)) if end == Some(End::Close) => {
                 bodies.clear();
@@ -248,17 +296,25 @@ impl Outbox {
         !matches!(q.at, At::Closed) && q.end.is_none()
     }
     pub(super) fn publish(&self, body: Vec<u8>, cost: usize) -> bool {
+        if let Some(budget) = &self.budget {
+            budget.used.fetch_add(cost, Ordering::Relaxed);
+        }
         let packet = Queued {
             body: body.into(),
             cost,
             prepared: true,
             pending: self.pending.clone(),
+            budget: self.budget.clone(),
         };
         let mut q = self.queue();
         if matches!(q.at, At::Closed) || q.end.is_some() {
             return false;
         }
         q.bodies.push(packet);
+        if self.budget.as_ref().is_some_and(|b| b.crossed()) {
+            q.end = Some(End::Close);
+            return false;
+        }
         let At::Slot(slot) = q.at else {
             return true;
         };
@@ -737,6 +793,7 @@ impl Conn {
                             body,
                             prepared: false,
                             pending: self.outbox.pending.clone(),
+                            budget: None,
                             cost: 0,
                         })
                         .collect(),
@@ -870,6 +927,7 @@ impl Conn {
                     body: body.into(),
                     prepared: false,
                     pending: self.outbox.pending.clone(),
+                    budget: None,
                     cost: 0,
                 }],
                 false,
@@ -976,7 +1034,7 @@ mod tests {
         capped: bool,
     ) -> Served {
         let pending = Arc::new(AtomicUsize::new(0));
-        let outbox = Outbox::new(pending.clone(), capped).unwrap();
+        let outbox = Outbox::new(pending.clone(), capped, None).unwrap();
         let (tx, seen) = channel();
         let (socket, reader, writer) = server.detach();
         adopt(
@@ -1171,6 +1229,25 @@ mod tests {
         served.send(vec![body(3, 10)], None);
         assert_eq!(client.recv().unwrap().0, 3);
         assert!(served.seen.try_recv().is_err());
+    }
+
+    /// Several capped connections share one total: the sender that crosses it closes, and the
+    /// others keep their own per-connection room.
+    #[test]
+    fn the_outbox_budget_is_shared_between_connections() {
+        let body = || Body::from(vec![7u8; 1024]);
+        let cost = charge(body().retained());
+        let budget = OutboxBudget::with_limit(2 * cost);
+        let outboxes: Vec<Arc<Outbox>> = (0..3)
+            .map(|_| Outbox::new(Arc::default(), true, Some(budget.clone())).unwrap())
+            .collect();
+        for outbox in &outboxes {
+            outbox.push(vec![body()], None);
+        }
+        assert!(outboxes[0].alive(), "within the shared total");
+        assert!(outboxes[1].alive(), "within the shared total");
+        assert!(!outboxes[2].alive(), "the sender past the total closes");
+        assert!(budget.crossed());
     }
 }
 

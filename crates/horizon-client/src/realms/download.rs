@@ -349,7 +349,7 @@ fn extract_archive_capped(
     fs::create_dir_all(saves).map_err(DownloadError::failed)?;
     // Claim the folder with `create_dir`, not `create_dir_all` on the name
     // `world_folder` probed earlier: if another extraction claimed that name
-    // in between, the TooLarge cleanup below must not remove its world. Only
+    // in between, the cleanup below must not remove its world. Only
     // a folder this extraction created is ever removed.
     let mut folder = world_folder(saves, name);
     let world = loop {
@@ -363,7 +363,7 @@ fn extract_archive_capped(
         }
     };
     let result = extract_into(archive, &world, &folder, saves, cap, on_extracting);
-    if result == Err(DownloadError::TooLarge) {
+    if result.is_err() {
         let _ = fs::remove_dir_all(&world);
     }
     result
@@ -1086,6 +1086,20 @@ mod tests {
         assert_eq!(
             extract_archive_capped(&archive, "Friends", &saves, 1024, || {}),
             Err(DownloadError::TooLarge)
+        );
+        assert!(!saves.join("Friends").exists());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Any extraction failure removes the folder it created, not only the size cap's.
+    #[test]
+    fn a_failed_extraction_removes_the_world_folder_it_created() {
+        let dir = scratch("extract-failed");
+        let archive = dir.join("broken.tar.gz");
+        fs::write(&archive, b"not a gzip archive").unwrap();
+        let saves = dir.join("saves");
+        assert!(
+            extract_archive(&archive, "Friends", &saves, &DownloadProgress::default()).is_err()
         );
         assert!(!saves.join("Friends").exists());
         let _ = fs::remove_dir_all(&dir);

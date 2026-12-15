@@ -111,7 +111,10 @@ mod tests {
         for text in [
             "",
             "name:",
-            "name:has space",
+            "name: leading",
+            "name:trailing ",
+            "name:12345678901234567",
+            "name:bad\u{7}",
             "name:ThisNameIsTooLong17",
             "name:été",
         ] {
@@ -125,5 +128,14 @@ mod tests {
             assert_eq!(load_or_create(&d), name);
             let _ = fs::remove_dir_all(&d);
         }
+    }
+
+    /// An offline name may have spaces inside it: the fork supports "Player One".
+    #[test]
+    fn names_with_interior_spaces_are_kept() {
+        let d = dir("spaces");
+        fs::write(d.join(FILE), "name:Player One\n").unwrap();
+        assert_eq!(load_or_create(&d), "Player One");
+        let _ = fs::remove_dir_all(&d);
     }
 }
