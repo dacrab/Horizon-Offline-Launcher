@@ -567,7 +567,7 @@ class NativeClippyTests(unittest.TestCase):
         self.assertEqual(parsed["runs-on"], "${{ matrix.runner }}")
         self.assertEqual(parsed["strategy"]["matrix"]["include"], [
             {"os": "windows-latest", "runner": "windows-latest"},
-            {"os": "macos-15", "runner": "macos-latest"},
+            {"os": "macos-15", "runner": "macos-15-intel"},
         ])
         self.assertIn("contents: read", native)
         self.assertIn("persist-credentials: false", native)

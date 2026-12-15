@@ -287,8 +287,10 @@ jobs:
         include:
           - os: windows-latest
             runner: windows-latest
+          # Intel, not arm64: GitHub-hosted arm64 macOS capacity is what kept cancelling this
+          # leg ("not acquired by Runner of type hosted"). Clippy checks the same code either way.
           - os: macos-15
-            runner: macos-latest
+            runner: macos-15-intel
     defaults:
       run:
         shell: bash
