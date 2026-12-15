@@ -27,10 +27,16 @@ pub(super) struct Console {
     /// When Copy was last pressed and the log view it copied; while fresh and matching, the button
     /// shows "Copied" in place instead of a separate toast.
     copied: Option<(std::time::Instant, CopyStamp)>,
+    /// The filtered lines and their joined text, with the (revision, is-file, search, level) view
+    /// they were made for: a redraw reuses them instead of lowercasing every line again.
+    view: Option<(u64, bool, String, Level, std::rc::Rc<LogLines>)>,
 }
 
 /// How long the Copy button keeps its "Copied" label before returning to "Copy".
 const COPY_CONFIRM: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The filtered log lines and their joined text.
+type LogLines = (Vec<String>, String);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CopyStamp {
@@ -54,8 +60,44 @@ impl Default for Console {
             sharing: false,
             shared: None,
             copied: None,
+            view: None,
         }
     }
+}
+
+/// The lines `source` shows under `search` and `level`, made once per view and reused after.
+fn filtered_lines(
+    cache: &mut Option<(u64, bool, String, Level, std::rc::Rc<LogLines>)>,
+    source: &[String],
+    revision: u64,
+    from_file: bool,
+    search: &str,
+    level: Level,
+) -> std::rc::Rc<LogLines> {
+    let floor = match level {
+        Level::All => 0,
+        Level::Warnings => 1,
+        Level::Errors => 2,
+    };
+    let hit = cache.as_ref().is_some_and(|(r, f, s, l, _)| {
+        *r == revision && *f == from_file && s == search && *l == level
+    });
+    if !hit {
+        let lines: Vec<String> = source
+            .iter()
+            .filter(|l| severity(l) >= floor && game_log::matches(l, search))
+            .cloned()
+            .collect();
+        let joined = lines.join("\n");
+        *cache = Some((
+            revision,
+            from_file,
+            search.to_string(),
+            level,
+            std::rc::Rc::new((lines, joined)),
+        ));
+    }
+    std::rc::Rc::clone(&cache.as_ref().expect("just filled").4)
 }
 
 impl Console {
@@ -314,12 +356,14 @@ impl Launcher {
             });
         let mut section = div().flex().flex_col().gap(px(10.));
         let search = self.servers.value(Field::ConsoleSearch).trim().to_string();
-        let lines: Vec<String> = self
-            .prepare_log
-            .iter()
-            .filter(|l| game_log::matches(l, &search))
-            .cloned()
-            .collect();
+        let lines = filtered_lines(
+            &mut self.console.view,
+            self.prepare_log.make_contiguous(),
+            self.log_revision,
+            false,
+            &search,
+            Level::All,
+        );
         let copy_stamp = CopyStamp {
             revision: self.log_revision,
             count,
@@ -351,7 +395,7 @@ impl Launcher {
                 this.console.seen.0 = u64::MAX;
                 cx.notify();
             }));
-        let copied = lines.join("\n");
+        let copied = std::rc::Rc::clone(&lines);
         let tools = div()
             .flex()
             .flex_wrap()
@@ -368,7 +412,7 @@ impl Launcher {
                     &t,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    copy_to_clipboard_quietly(cx, ClipboardItem::new_string(copied.clone()));
+                    copy_to_clipboard_quietly(cx, ClipboardItem::new_string(copied.1.clone()));
                     this.console
                         .mark_copied(copy_stamp.clone(), std::time::Instant::now());
                     this.console.shared = None;
@@ -478,7 +522,7 @@ impl Launcher {
             Some(Err(e)) => section = section.child(notice(e.clone(), &t)),
             None => {}
         }
-        let shown = lines.len().saturating_sub(LOG_LINES);
+        let shown = lines.0.len().saturating_sub(LOG_LINES);
         let body = div()
             .id("console-lines")
             .track_scroll(&self.console.scroll.handle)
@@ -491,7 +535,7 @@ impl Launcher {
             .bg(t.well)
             .font_family(theme::MONO)
             .text_size(px(12.))
-            .children(lines.into_iter().skip(shown).map(|line| {
+            .children(lines.0.iter().skip(shown).map(|line| {
                 let color = if line.contains("/ERROR]") || line.contains("ERROR:") {
                     t.danger
                 } else if line.contains("/WARN]") {
@@ -499,7 +543,7 @@ impl Launcher {
                 } else {
                     t.ink_soft
                 };
-                div().text_color(color).child(line)
+                div().text_color(color).child(line.clone())
             }));
         Some((header, section.child(body)))
     }
@@ -608,20 +652,18 @@ impl Launcher {
         };
         let search = self.servers.value(Field::ConsoleSearch).trim().to_string();
         let level = self.console.level;
-        let floor = match level {
-            Level::All => 0,
-            Level::Warnings => 1,
-            Level::Errors => 2,
-        };
-        let lines: Vec<String> = source
-            .iter()
-            .filter(|l| severity(l) >= floor && game_log::matches(l, &search))
-            .cloned()
-            .collect();
         let revision = match from_file {
             true => file_revision,
             false => self.log_revision,
         };
+        let lines = filtered_lines(
+            &mut self.console.view,
+            source,
+            revision,
+            from_file,
+            &search,
+            level,
+        );
         let copy_stamp = CopyStamp {
             revision,
             count,
@@ -655,7 +697,7 @@ impl Launcher {
                 this.console.seen.0 = u64::MAX;
                 cx.notify();
             }));
-        let copied = lines.join("\n");
+        let copied = std::rc::Rc::clone(&lines);
         // With no line there is nothing to search, copy or send: those controls show dimmed and
         // do not react.
         let nothing_to_act_on = count == 0;
@@ -726,7 +768,7 @@ impl Launcher {
                     &t,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    copy_to_clipboard_quietly(cx, ClipboardItem::new_string(copied.clone()));
+                    copy_to_clipboard_quietly(cx, ClipboardItem::new_string(copied.1.clone()));
                     this.console
                         .mark_copied(copy_stamp.clone(), std::time::Instant::now());
                     this.console.shared = None;
@@ -842,8 +884,8 @@ impl Launcher {
                 ),
                 None => None,
             };
-        let shown = lines.len().saturating_sub(LOG_LINES);
-        let empty = lines.is_empty();
+        let shown = lines.0.len().saturating_sub(LOG_LINES);
+        let empty = lines.0.is_empty();
         let filtered = count > 0;
         // The terminal (the mockup's `logbox`): black under the glass, Geist Mono 12 on 1.7, the
         // warnings and errors in their colours, a caret after the last line while the game runs.
@@ -877,13 +919,13 @@ impl Launcher {
             .font_family(theme::MONO)
             .text_size(px(12.))
             .line_height(px(20.))
-            .children(lines.into_iter().skip(shown).map(|line| {
+            .children(lines.0.iter().skip(shown).map(|line| {
                 let color = match severity(&line) {
                     2 => ui::danger(),
                     1 => ui::warn(),
                     _ => white(0.75),
                 };
-                div().text_color(color).child(line)
+                div().text_color(color).child(line.clone())
             }))
             .when(empty, |d| {
                 d.child(
@@ -1017,6 +1059,31 @@ mod tests {
         assert!(console.tick_copy(start + COPY_CONFIRM));
         assert!(!console.is_copied(&stamp, start + COPY_CONFIRM));
         assert!(!console.tick_copy(start + COPY_CONFIRM));
+    }
+
+    #[test]
+    fn the_filtered_view_is_reused_until_the_view_changes() {
+        let mut cache = None;
+        let source: Vec<String> = vec![
+            "a WARN line".into(),
+            "an ERROR line".into(),
+            "a plain line".into(),
+        ];
+        let first = filtered_lines(&mut cache, &source, 1, false, "", Level::All);
+        assert_eq!(first.0.len(), 3);
+        assert_eq!(first.1, source.join("\n"));
+        // Same view: the same filtered lines, not a second pass over 2 000 lines.
+        let again = filtered_lines(&mut cache, &source, 1, false, "", Level::All);
+        assert!(std::rc::Rc::ptr_eq(&first, &again));
+        // A new line or another filter is a different view.
+        assert_eq!(
+            filtered_lines(&mut cache, &source, 2, false, "", Level::All)
+                .0
+                .len(),
+            3
+        );
+        let errors = filtered_lines(&mut cache, &source, 2, false, "error", Level::Errors);
+        assert_eq!(errors.0, ["an ERROR line"]);
     }
 
     #[test]
