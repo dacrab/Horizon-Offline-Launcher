@@ -266,7 +266,7 @@ it. Mods loaded as WebAssembly run as separate modules, not linked into the exec
 | GitHub releases (`launcher@X.Y.Z`) | `launcher.yml`'s release job, `tools/release_train.py` |
 | playhorizon.dev's download page | horizon-rust/horizon-site, reading `launcher/links.json` and the releases |
 | The launcher's self-update | `launcher/src/backend.rs` (`stage_update`), `launcher/src/update_handoff.rs`, `launcher/src/nightly.rs` |
-| The game builds the launcher installs, so the in-game part reaches every player | `.github/workflows/nightly-build.yml`, `release.yml`, `game-build.yml` |
+| The game builds the launcher installs, so the in-game part reaches every player | `.github/workflows/ci.yml`, `.github/workflows/offline-launcher-release.yml` |
 | The links the launcher and the site read (Discord, sponsors, website, official server) | `launcher/links.json` |
 
 These stay without it: builds of this repository from source, horizon-plain, and `packaging/server/install.sh`
@@ -317,7 +317,7 @@ context for HUD and chat overlays, a settings page) comes with that type's platf
 that belongs to one subsystem (an input source, the compositor) lives in the engine crate that owns it, with the
 same shape: registered before the game runs, read-only after.
 
-**What players get.** The release builds (`game-build.yml`, so the nightly and the release; `tools/ci/build-musl.sh`)
+**What players get.** The release builds (`tools/ci/build-musl.sh`)
 build `horizon-official` and ship it as `horizon-client`, the name the launcher and players know. A game with
 native mods runs the client SDK's fixed executable, which calls `horizon_official::register()` too: the SDK build
 links the official parts into it from the game library's own build (`tools/prebuilt_game.py`, `api_route`), and its

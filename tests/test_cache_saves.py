@@ -85,8 +85,6 @@ def step(job, step_id):
 class CacheSaveTests(unittest.TestCase):
     # How each job that can build other code keeps its saves to main's own commit.
     CLASSIFIED = {
-        # Its `ref` is the caller's: saves only when the caller says `trusted` (see the callers' test below).
-        "game-build.yml build",
         # The commit is the run's own (a push, a dry run) or main's newest one with green checks
         # (release_train.py green_main_head, from main's push runs).
         "launcher.yml build",
@@ -97,11 +95,6 @@ class CacheSaveTests(unittest.TestCase):
     def test_every_job_that_builds_other_code_and_can_save_is_classified(self):
         found = {where for where, _, _ in saving_jobs_with_other_code()}
         self.assertEqual(found, self.CLASSIFIED)
-
-    def test_the_game_build_saves_only_for_a_trusted_caller(self):
-        job = yaml.safe_load((WORKFLOWS / "game-build.yml").read_text())["jobs"]["build"]
-        caches = [s for s in job["steps"] if can_save(s) is not False]
-        self.assertEqual([can_save(s) for s in caches], ["${{ inputs.trusted }}"])
 
     def test_the_launcher_builds_the_runs_own_commit_or_mains(self):
         decide = yaml.safe_load((WORKFLOWS / "launcher.yml").read_text())["jobs"]["decide"]

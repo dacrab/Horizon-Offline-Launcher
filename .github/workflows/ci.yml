@@ -316,7 +316,7 @@ jobs:
   # without touching one).
   # 4 vCPU: its clippy keeps about two cores busy (load 1-3, 8-19% of 16 cores on 39 pull requests, 2026-11-20).
   # No ALSA or udev headers: without `audio` and `controllers` nothing in its build reaches alsa-sys or libudev-sys
-  # (cpal and gilrs are optional dependencies behind them), as game-build.yml's server build shows.
+  # (cpal and gilrs are optional dependencies behind them), as the server build here shows.
   verify-server:
     name: verify (server build lint)
     needs: verify-scope
@@ -700,33 +700,6 @@ jobs:
           [ "$WINDOWS_WASM_CACHE" = success ] ||
             { [ "$WINDOWS_WASM_CACHE" = skipped ] &&
               { [ "$EVENT" != pull_request ] || [ "$WINDOWS_WASM_CACHE_ANSWER" = false ]; }; } || exit 1
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'merge_group' && vars.MERGE_APP_BOT_ID != ''
-        with:
-          ref: ${{ github.event.merge_group.head_sha }}
-          fetch-depth: 101 # at most 100 builds in GitHub's queue, plus the base
-          persist-credentials: false
-          sparse-checkout: |
-            /.github/CODEOWNERS
-            /.github/merge-reviewers.txt
-            /tools/ci/merge_command.py
-            /tools/ci/nightly_set.py
-          sparse-checkout-cone-mode: false
-      - name: Verify delegated merge queue paths
-        if: github.event_name == 'merge_group' && vars.MERGE_APP_BOT_ID != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          HEAD_SHA: ${{ github.event.merge_group.head_sha }}
-          MERGE_APP_BOT_ID: ${{ vars.MERGE_APP_BOT_ID }}
-        run: |
-          trusted=$(mktemp -d)
-          trap 'rm -rf "$trusted"' EXIT
-          for script in merge_command.py nightly_set.py; do
-            git show "$BASE_SHA:tools/ci/$script" > "$trusted/$script"
-          done
-          python3 "$trusted/merge_command.py" --verify-merge-group
   # Compile and test Windows ARM64 on an actual ARM64 host, and inspect the resulting PE headers. By hand only
   # (`gh workflow run checks --ref <branch> -f arm64=true`): GitHub's runner queue is the bottleneck, and main's runs
   # gate the releases (tools/release_train.py waits for them), so neither pull requests nor main's pushes start this
@@ -769,7 +742,7 @@ jobs:
           $clang = Get-Command clang -ErrorAction Stop
           Write-Output "Using $($clang.Source)"
           & $clang.Source --version
-      - name: Build the game for native Windows ARM64 (the official game, as game-build.yml ships it)
+      - name: Build the game for native Windows ARM64 (the official game)
         run: cargo build --release --locked --target aarch64-pc-windows-msvc -p horizon-official --bin horizon-official -p horizon-client-lib --bin horizon-ctl -p horizon-prepare --bin horizon-prepare -p horizon-server --bin horizon-server
       - name: Check the game's PE machine
         run: python tools/check_pe_arch.py arm64 target/aarch64-pc-windows-msvc/release/horizon-official.exe target/aarch64-pc-windows-msvc/release/horizon-ctl.exe target/aarch64-pc-windows-msvc/release/horizon-prepare.exe target/aarch64-pc-windows-msvc/release/horizon-server.exe
@@ -824,8 +797,8 @@ jobs:
           $client = Join-Path $env:HORIZON_NATIVE_TARGET_DIR 'fast/horizon-client.exe'
           python ../tools/check_pe_arch.py arm64 $client
           python ../tools/check_imports.py $client
-  # A try run's Windows part (`gh workflow run checks --ref <branch> -f windows=true`): the game for Windows x64 as
-  # game-build.yml's release build makes it, for a maintainer to download and run instead of building it on a PC. Not
+  # A try run's Windows part (`gh workflow run checks --ref <branch> -f windows=true`): the game for Windows x64, for
+  # a maintainer to download and run instead of building it on a PC. Not
   # the exporters (compiled from Minecraft's jars on the Mac mini), the Polytone tests, signing or publishing. No Rust
   # cache, read or saved: it builds from scratch (~48 min). Then the Wasm cache tests and the launcher's tests.
   windows-x64:

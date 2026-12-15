@@ -1,7 +1,7 @@
 name: wasm std hosts
-# The game ships one horizon-wasm-std.wasm, built on Linux (game-build.yml), and every wasm mod links against it by
-# symbol name, wherever its author built the mod (#18261). This builds the std member with the pull request's tool on
-# Linux and on Windows, as game-build.yml does, and fails when their imported or exported names differ.
+# The game ships one horizon-wasm-std.wasm, built on Linux, and every wasm mod links against it by symbol name,
+# wherever its author built the mod (#18261). This builds the std member with the pull request's tool on Linux and on
+# Windows, and fails when their imported or exported names differ.
 on:
   pull_request:
     paths:
@@ -12,7 +12,6 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.cargo/**'
-      - '.github/workflows/game-build.yml'
       - '.github/workflows/wasm-std-hosts.yml'
 permissions:
   contents: read

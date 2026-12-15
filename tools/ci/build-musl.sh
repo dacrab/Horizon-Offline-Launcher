@@ -1,5 +1,5 @@
 #!/bin/sh
-# Called inside rust:alpine3.22 by game-build.yml, without release credentials.
+# Called inside rust:alpine3.22 by the release build, without release credentials.
 set -eu
 
 apk add --no-cache build-base pkgconf linux-headers alsa-lib-dev eudev-dev python3 git bash

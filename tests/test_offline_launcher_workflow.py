@@ -43,7 +43,8 @@ class OfflineLauncherWorkflow(unittest.TestCase):
 
     def test_both_packages_are_built_and_published(self):
         linux = self.doc["jobs"]["linux-appimage"]
-        self.assertEqual(linux["runs-on"], "ubuntu-24.04")
+        # appimage.sh promises a glibc 2.35 floor; a newer build machine raises it silently.
+        self.assertEqual(linux["runs-on"], "ubuntu-22.04")
         linux_steps = "\n".join(str(step.get("run", "")) for step in linux["steps"])
         self.assertIn("packaging/linux/appimage.sh", linux_steps)
         windows = self.doc["jobs"]["windows-setup"]
@@ -54,7 +55,19 @@ class OfflineLauncherWorkflow(unittest.TestCase):
         publish_steps = "\n".join(str(step.get("run", "")) for step in publish["steps"])
         self.assertIn("gh release create", publish_steps)
         self.assertIn("horizon-launcher-linux-x86_64.AppImage", publish_steps)
+        self.assertIn("horizon-launcher-setup.exe", publish_steps)
         self.assertIn("SHA256SUMS", publish_steps)
+
+    def test_neither_build_self_updates_into_an_upstream_launcher(self):
+        # The setup exe has no AppRun to set it, so the flag is baked into both builds: otherwise
+        # a Windows player's launcher offers upstream's and offline accounts disappear.
+        for name in ("linux-appimage", "windows-setup"):
+            self.assertEqual(self.doc["jobs"][name]["env"]["HORIZON_LAUNCHER_NO_SELF_UPDATE"], "1", name)
+
+    def test_a_tag_must_name_the_built_version(self):
+        # Wrong tag: a 0.2.3 AppImage published as offline-v0.2.0, with 0.2.0's changelog section.
+        meta = "\n".join(str(step.get("run", "")) for step in self.doc["jobs"]["meta"]["steps"])
+        self.assertIn('"$tag" != "offline-v$version"', meta)
 
     def test_release_body_comes_from_the_changelog(self):
         # The release says what changed for players, not a compare/commit list: the body is the
