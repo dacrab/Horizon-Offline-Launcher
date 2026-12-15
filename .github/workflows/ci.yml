@@ -423,15 +423,20 @@ jobs:
           # The same selection for the build and every test phase; empty means the whole workspace.
           if [ -n "${SCOPE:-}" ]; then
             read -ra select <<< "$SCOPE"
+            targets=(--lib --bins --tests)
           else
             select=(--workspace)
+            # Only the bin targets that carry tests: --bins links every binary, including the game client
+            # and server, which adds minutes of linking to the cold hosted build.
+            targets=(--lib --tests --bin horizon-ctl --bin horizon-prepare --bin horizon-bots \
+              --bin cargo-horizon-mod --bin xtask)
           fi
           # A commit the queue already tested is only built, with the same arguments, so the build folder keeps main's build.
           if [ "$TESTED" = true ]; then
-            cargo +stable test --locked "${select[@]}" --lib --bins --tests --no-run $TIMINGS
+            cargo +stable test --locked "${select[@]}" "${targets[@]}" --no-run $TIMINGS
             exit 0
           fi
-          cargo +stable test --locked "${select[@]}" --lib --bins --tests --no-run $TIMINGS
+          cargo +stable test --locked "${select[@]}" "${targets[@]}" --no-run $TIMINGS
           # The build is done and Cargo holds no lock while tests run, so the three test phases share the 16 cores
           # (the build leaves them ~70% idle, and one binary at a time left them idle again: horizon-world's unit
           # tests alone ran 48 s with the other binaries waiting). The unit and integration binaries run 4 at a time
@@ -441,10 +446,10 @@ jobs:
           # recompiling the workspace with a different dependency graph.
           logs="$RUNNER_TEMP/test-phases"
           mkdir -p "$logs"
-          python3 tools/ci/run_test_binaries.py --jobs 4 -- cargo +stable test --locked "${select[@]}" --lib --bins \
-            --tests > "$logs/unit.log" 2>&1 &
+          python3 tools/ci/run_test_binaries.py --jobs 4 -- cargo +stable test --locked "${select[@]}" \
+            "${targets[@]}" > "$logs/unit.log" 2>&1 &
           unit=$!
-          cargo +stable test --locked "${select[@]}" --lib --bins --tests mod_content::tests:: -- --ignored \
+          cargo +stable test --locked "${select[@]}" "${targets[@]}" mod_content::tests:: -- --ignored \
             > "$logs/content-root.log" 2>&1 &
           content=$!
           cargo +stable test --locked "${select[@]}" --doc > "$logs/doc.log" 2>&1 &
