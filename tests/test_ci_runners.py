@@ -276,7 +276,7 @@ class VerifyGateTests(unittest.TestCase):
         steps = self.jobs["verify-test"]["steps"]
         scope = next(step for step in steps if step.get("id") == "scope")
         test = next(step for step in steps if step.get("name") == "Test Rust core and voxel kernel correctness")
-        self.assertIn('tools/ci/scope.py --fork "$BASE" "$GITHUB_SHA"', scope["run"])
+        self.assertIn('python3 tools/ci/scope.py --fork "$BASE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"', scope["run"])
         self.assertIn('"${SCOPE:-}" = "none"', test["run"])
 
 
