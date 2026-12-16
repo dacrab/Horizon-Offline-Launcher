@@ -186,6 +186,31 @@ def flags(chosen):
     return "packages=" + " ".join(f"-p {name}" for name in sorted(chosen or ()))
 
 
+def fork_only(path):
+    """Paths this fork owns outside the root workspace: the launcher workspace, workflows and Python tools."""
+    return path.startswith(("launcher/", ".github/")) or (
+        path.startswith(("tests/", "tools/")) and path.endswith(".py")
+    )
+
+
+def fork_scope(workspace, paths):
+    """A branch push's root-workspace scope in this fork: `None` for the whole workspace, a set for those
+    packages, or `"none"` when the push touched no root Rust. Launcher and workflow changes do not
+    compile the upstream game, and a horizon-theme-only change tests that small crate instead of every
+    client crate that depends on it."""
+    root_paths = [path for path in paths if not fork_only(path)]
+    if not root_paths:
+        return "none"
+    chosen = workspace.scope(root_paths)
+    if chosen == set():
+        return "none"
+    if any(under(path, "crates/horizon-theme") for path in root_paths):
+        others = [path for path in root_paths if not under(path, "crates/horizon-theme")]
+        if workspace.scope(others) == set():
+            return {"horizon-theme"}
+    return chosen
+
+
 def cargo_metadata():
     return json.loads(subprocess.check_output(["cargo", "metadata", "--no-deps", "--format-version", "1"]))
 
@@ -237,6 +262,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base")
     parser.add_argument("head")
+    parser.add_argument("--fork", action="store_true", help="skip this fork's non-root paths and horizon-theme dependents")
     args = parser.parse_args()
-    chosen = Workspace(cargo_metadata()).scope(changed_paths(args.base, args.head))
-    print(flags(chosen))
+    workspace = Workspace(cargo_metadata())
+    paths = changed_paths(args.base, args.head)
+    if args.fork:
+        chosen = fork_scope(workspace, paths)
+        if chosen == "none":
+            print("packages=none")
+        else:
+            print(flags(chosen))
+    else:
+        print(flags(workspace.scope(paths)))

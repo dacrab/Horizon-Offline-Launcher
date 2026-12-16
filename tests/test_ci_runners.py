@@ -272,6 +272,13 @@ class VerifyGateTests(unittest.TestCase):
         self.assertEqual(len(result.stdout.splitlines()), 1, result.stdout)
         self.assertTrue(result.stdout.startswith("load probe: "), result.stdout)
 
+    def test_fork_branch_pushes_scope_only_root_workspace_changes(self):
+        steps = self.jobs["verify-test"]["steps"]
+        scope = next(step for step in steps if step.get("id") == "scope")
+        test = next(step for step in steps if step.get("name") == "Test Rust core and voxel kernel correctness")
+        self.assertIn('tools/ci/scope.py --fork "$BASE" "$GITHUB_SHA"', scope["run"])
+        self.assertIn('"${SCOPE:-}" = "none"', test["run"])
+
 
 class InstallRustTests(unittest.TestCase):
     """tools/ci/install_rust.sh with stand-ins for rustup, sudo and apt-get: apt beside rustup, always reaped, bounded,

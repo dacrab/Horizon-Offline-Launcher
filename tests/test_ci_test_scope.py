@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from unittest import mock
 
-from tools.ci.scope import NOT_READS, READERS, SCANNED, Workspace, cargo_metadata, flags, reads, under
+from tools.ci.scope import NOT_READS, READERS, SCANNED, Workspace, cargo_metadata, flags, fork_scope, reads, under
 
 
 def package(name, folder, *dependencies, source=None):
@@ -70,6 +70,20 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(flags({"b", "a"}), "packages=-p a -p b")
         self.assertEqual(flags(None), "packages=")
         self.assertEqual(flags(set()), "packages=")
+
+    def test_fork_scope_skips_non_root_paths_and_theme_dependents(self):
+        graph = workspace(
+            package("horizon-theme", "crates/horizon-theme"),
+            package("client", "crates/client", "horizon-theme"),
+            package("other", "crates/other"),
+        )
+        self.assertEqual(fork_scope(graph, ["launcher/src/main.rs", ".github/workflows/ci.yml",
+                                             "tests/test_x.py", "tools/ci/scope.py"]), "none")
+        self.assertEqual(fork_scope(graph, ["docs/design-system.md", "CHANGELOG.md"]), "none")
+        self.assertEqual(fork_scope(graph, ["crates/horizon-theme/src/glass.rs", "launcher/src/main.rs"]),
+                         {"horizon-theme"})
+        self.assertEqual(fork_scope(graph, ["crates/other/src/lib.rs"]), {"other"})
+        self.assertIsNone(fork_scope(graph, ["Cargo.lock"]))
 
 
 @unittest.skipUnless(shutil.which("cargo"), "needs cargo metadata")
