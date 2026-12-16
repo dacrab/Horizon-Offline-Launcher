@@ -8,6 +8,7 @@ upstream project is the place to look for official releases and support.
 
 - [AGENTS.md](../AGENTS.md) and [Architecture](architecture.md): where each part of the code lives, how `Game` is organised, which harness checks which area.
 - [Build from source](native-client.md#run-from-a-checkout): your own copy of the game, resource preparation, `cargo run`.
+- [Preparing without Java](prepare-without-java.md): `horizon-prepare pack-facts` writes a version's computed tables once, and `assemble` combines them with your own client jar and asset store on a machine with no JDK.
 - [Layers](layers.md): the engine, platform and Horizon dependency boundary, how Horizon crates plug in, and how CI checks it.
 - [Forking](forking.md): the `horizon-extras` feature that holds Horizon's own extras (cosmetics, Friends, its settings pages…), building without them, and Microsoft sign-in rules for forks.
 - [Versioning](versioning.md): how releases are numbered from 0.2 (`v0.2.x`, `launcher@0.2.x`, Nightly tags), and how installs from before 0.2 get there.
@@ -40,6 +41,7 @@ upstream project is the place to look for official releases and support.
 - [A server's levels](server-levels.md): how the dedicated server and single player's server thread tick, save and travel between dimensions.
 - [The anticheat](anticheat.md): the dedicated server's own checks, on by default (`combat` and `ground` act, `timer` and `prediction` only log) and set in `server.toml`'s `[anticheat]`: violation levels, setback, alerts, kicks, the log, and how to write a check.
 - [Mutes and temporary bans](mutes.md): the server mods they come from, the data the old built-in commands left, and the `chat_guard` mod for filtering.
+- [The anti-dupe ledger](antidupe.md): the dedicated server's opt-in item identity tracking (`[antidupe]`): what it notices, its settings, `/antidupe`, its files and checkpoints, and going back to an older engine.
 - [Velocity forwarding](velocity-forwarding.md): the player-information exchange behind a Velocity proxy and how it was checked.
 - [Pregeneration](pregeneration.md): `/pregen`, generating, lighting and saving an area ahead of the players.
 - [Natural spawning on the parallel tick](parallel-natural-spawning.md): how `HORIZON_PARALLEL_TICK` proposes chunk spawns in parallel and commits them serially.
@@ -71,7 +73,13 @@ upstream project is the place to look for official releases and support.
 - [Performance platform (Spec P)](perf-platform.md): design for the `.hzperf` capture format, the `horizon-perf` dev tool and the web viewer.
 - [JFR analysis for Java comparisons](profiling.md): profiling vanilla Java runs with Java Flight Recorder when comparing hot paths.
 - [Opt-in data collection](telemetry.md): consent switches (all off by default), what is sent when enabled, the anonymous "I'm playing" ping, *Show me as Horizon*, and in-game bug reports.
-
+- [Chunk-loading bench](chunk-loading-bench.md): the shared Phase 0 helper and profile for chunk-loading measurements.
+- [CPU bench instruments](cpu-bench-instruments.md): deterministic headless client-CPU measurement examples.
+- [Launcher benchmark](launcher-benchmark.md): comparing launcher performance against the merge-base with `tools/launcher_perf.py`.
+- [Memory benchmarks](memory-benchmark.md): the memory inventory, ranking and ABBA helper.
+- [Testbox bench wrapper](testbox-bench.md): the thin box-lifecycle wrapper around worldgen benchmarks.
+- [World-generation benchmarks](worldgen-bench.md): A/B worldgen changes on a testbox and prove the generated worlds match.
+- [World generation profile, wave 2](worldgen-profile-2.md): re-profiling chunk generation after the wave-1 merges.
 ## Launcher and platforms
 
 - [Launcher](../launcher/README.md): installs, updates and starts builds; its CLI and MCP server; releasing it.
@@ -91,6 +99,7 @@ upstream project is the place to look for official releases and support.
 - [Rust rewrite status](rust-parity.md): detailed subsystem parity log and differential coverage notes.
 - [Parity workflow](parity-workflow.md): `tools/parity.py`, the gate, other machines, merging.
 - [Shared state dump](shared-state-dump.md): per-tick JSONL both vanilla (test agent) and Horizon (state-digest build) write, the diff between them, and scripted sessions run on both servers.
+- [RNG tape](rng-tape.md): vanilla random draws recorded per source per tick, replayed into Horizon to separate RNG drift from logic divergence.
 - [Port ledger](port-ledger.md): `tools/port_ledger.py`, every vanilla method next to the Rust functions that port it, both ways, with the gaps where a port isn't wired like vanilla.
 - [Paper event parity](paper-parity.md): local trace comparisons, scenarios and tolerances against Paper 26.3.
 - [Paper and Bukkit porting ledger](paper-ledger.md): mapping of Paper/Bukkit plugin services to Horizon native-mod routes and limits.

@@ -28,6 +28,9 @@ horizon-bench = { path = "../horizon-bench" }
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1.1.6", features = ["fs"] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "0.31", default-features = false, features = ["fs"] }
+
 [target.'cfg(windows)'.dependencies]
 cap-std = "3"
 cap-fs-ext = "3"

@@ -10,6 +10,7 @@ use mod_api::{
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use winit::event::{DeviceId, ElementState, MouseButton, WindowEvent};
 
 /// The mod whose screen is open.
 const PROBE: &str = "pad_probe";
@@ -106,7 +107,7 @@ struct Draws<'a, 'g>(&'a Game<'g>, HudBatch);
 impl mod_api::DrawContext for Draws<'_, '_> {
     fn widget_text_field(&mut self, field: &TextFieldView) -> TextFieldLayout {
         self.0
-            .native_widget_text_field(&mut self.1, field, field.rect)
+            .native_widget_text_field(&mut self.1, field, field.rect, true)
     }
 }
 
