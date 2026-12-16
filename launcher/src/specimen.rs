@@ -1,7 +1,5 @@
-//! The redesign's specimen: every motion the mockup asks of the launcher, drawn by the launcher
-//! itself, for checking the effects in the real renderer before the pages take them
-//! (`HORIZON_LAUNCHER_PAGE=specimen`; not a page players reach). Hover everything: the point of
-//! this page is what happens under the pointer.
+//! The redesign's specimen: the glass look's controls drawn by the launcher itself, for checking
+//! them in the real renderer (`HORIZON_LAUNCHER_PAGE=specimen`; not a page players reach).
 use crate::glass_ui::{self as ui};
 use crate::theme::Theme;
 use gpui::{div, prelude::*, px, FontWeight};
@@ -149,20 +147,18 @@ pub fn render(t: &Theme) -> gpui::Div {
         .flex()
         .items_start()
         .gap(px(16.))
-        .child(ui::lift(
-            &"spec-card-a".into(),
+        .child(
             ui::card("spec-card-a", 14., t)
                 .w(px(220.))
                 .p(px(16.))
                 .gap(px(8.))
-                .child(ui::text(16., gpui::FontWeight::SEMIBOLD, 1.).child("Lifting card"))
-                .child(ui::text(13., gpui::FontWeight::NORMAL, 0.6).child(
-                    "Rises 3 px on the spring while the pointer is on it; its outline warms \
-                         to the accent and a glow opens under it.",
-                )),
-        ))
-        .child(ui::lift(
-            &"spec-card-b".into(),
+                .child(ui::text(16., gpui::FontWeight::SEMIBOLD, 1.).child("Quiet card"))
+                .child(
+                    ui::text(13., gpui::FontWeight::NORMAL, 0.6)
+                        .child("Its outline warms under the pointer without moving or glowing."),
+                ),
+        )
+        .child(
             ui::card("spec-card-b", 14., t)
                 .w(px(220.))
                 .p(px(16.))
@@ -170,16 +166,16 @@ pub fn render(t: &Theme) -> gpui::Div {
                 .child(ui::text(16., gpui::FontWeight::SEMIBOLD, 1.).child("Second card"))
                 .child(
                     ui::text(13., gpui::FontWeight::NORMAL, 0.6)
-                        .child("Pressing sinks it 1 px instead of scaling it."),
+                        .child("Same height, same spacing, same state."),
                 ),
-        ));
+        );
     let buttons = div()
         .flex()
         .items_center()
         .gap(px(12.))
         .child(ui::button(
             "spec-primary".into(),
-            "Primary, with sheen".into(),
+            "Primary".into(),
             crate::Kind::Primary,
             t,
         ))
@@ -219,14 +215,14 @@ pub fn render(t: &Theme) -> gpui::Div {
         .items_start()
         .gap(px(20.))
         .p(px(32.))
-        .child(ui::text(24., gpui::FontWeight::SEMIBOLD, 1.).child("Motion specimen"))
+        .child(ui::text(24., gpui::FontWeight::SEMIBOLD, 1.).child("Glass specimen"))
         .child(cards)
         .child(buttons)
         .child(nav)
         .child(segments)
-        .child(ui::text(13., gpui::FontWeight::NORMAL, 0.5).child(
-            "Hover each part; click the segmented control to slide its pill. Reduced motion \
-                 draws everything where it lands.",
-        ))
+        .child(
+            ui::text(13., gpui::FontWeight::NORMAL, 0.5)
+                .child("Hover each part; click the segmented control to move its pill."),
+        )
         .child(tabular_demo())
 }

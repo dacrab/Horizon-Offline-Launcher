@@ -81,7 +81,7 @@ impl Launcher {
         if t.glass && self.window_width >= 1280. && !covered {
             return None;
         }
-        let (said, n) = current()?;
+        let (said, _) = current()?;
         let (toast, line) = if t.glass {
             let line = ui::text(13., FontWeight::NORMAL, ink::FULL).text_color(white(ink::FULL));
             (crate::glass::float(20.), line)
@@ -102,12 +102,7 @@ impl Launcher {
                     toast
                         .px(px(16.))
                         .py(px(12.))
-                        .child(line.relative().child(said))
-                        .with_animation(
-                            ElementId::named_usize("toast", n as usize),
-                            crate::motion::eased(crate::motion::POP),
-                            |d, p| d.opacity(p).top(px(crate::motion::POP_RISE * (1. - p))),
-                        ),
+                        .child(line.relative().child(said)),
                 ),
         )
     }

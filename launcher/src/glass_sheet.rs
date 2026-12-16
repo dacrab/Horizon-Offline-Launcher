@@ -561,12 +561,7 @@ impl Launcher {
                     .child(cats)
                     .child(pane),
             )
-            .child(foot.border_t_1().border_color(white(0.1)))
-            .with_animation(
-                ElementId::named_usize("sheet-in", 0),
-                motion::eased(motion::POP),
-                |d, p| d.opacity(p),
-            );
+            .child(foot.border_t_1().border_color(white(0.1)));
         Some(
             div()
                 .id("instance-sheet-layer")

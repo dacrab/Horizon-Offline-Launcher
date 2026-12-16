@@ -321,16 +321,16 @@ as `--glass-*`.
   `HorizonScene` with its seeds and sums, so a window shows the picture the mockup shows at the
   same size. It eases with the pointer and stops 10 s after the window loses focus;
   `HORIZON_LAUNCHER_MOTION` works as for Night. Dark appearance only so far; Light keeps the dawn.
-- **Frosted plates, round corners, no borders.** A plate is the scene behind it blurred 24 px and
-  saturated 140 %, under white at 6 % and the accent's dark violet (`base`) at 22 %. Menus and
-  popovers take the same glass with a shadow (the mockup's darker `hzl-float` read as another
-  material beside the cards); toasts keep it. Corners (`glass::radius`): dialogs 28, panels 20,
-  menus 16, the Play group 14, rows and chips 12, buttons and tabs 10. No pixel steps, no strokes.
-- **Motion as the website plays it** (`launcher/src/motion.rs`): hovers ease over `quick`'s
-  150 ms curve, toasts and a new page arrive as `hzl-pop` (a fade and a 6 px rise over 200 ms,
-  `cubic-bezier(0.2, 0.7, 0.2, 1)`), a switch's knob slides for 200 ms, a mouse wheel's notch
-  glides over `move` (trackpads scroll as they are; Performance mode jumps). Menus open at once.
-  Under reduced motion each is drawn where it ends.
+- **Frosted plates, restrained corners, quiet chrome.** A plate is the scene behind it blurred
+  24 px and saturated 140 %, under white at 6 % and the accent's dark violet (`base`) at 22 %.
+  Menus and popovers take the same glass with a neutral shadow; toasts keep it. Corners
+  (`glass::radius`): dialogs 20, panels 16, menus 12, the Play group 12, rows and chips 10,
+  buttons and tabs 8. No pixel steps, no strokes.
+- **Calm, immediate motion** (`launcher/src/motion.rs`): hover, selection, switches, menus and
+  page switches change at once; only the wheel's notch glides over `move` (trackpads scroll as
+  they are; Performance mode jumps). The sunset scene and a theme's sky keep their quiet ambient
+  motion on their own views. The fork drops the mockup's glow, gradients, hover sheen, card lift
+  and springy slides. Under reduced motion nothing moves.
 - **Light**: plates are white at 84 % over the dawn sky washed with white (55 %), so the page
   reads white; icons and text on the accent keep `on-accent`.
 - **One accent, mixed like the mockup.** `accent` (`#6b4bff`) fills the main action;

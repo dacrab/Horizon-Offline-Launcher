@@ -8,17 +8,13 @@ pub(crate) enum Kind {
     Ghost,
 }
 
-/// The element under the pointer and the one it just left, with when that happened. Hover
-/// backgrounds ease in and out from these rather than snapping.
+/// The element under the pointer. Hover backgrounds switch on and off at once from this, so a
+/// hover never starts a full-view animation.
 pub(crate) struct HoverState {
-    on: Option<(SharedString, Instant)>,
-    off: Option<(SharedString, Instant)>,
+    on: Option<SharedString>,
 }
 
-pub(crate) static HOVER: Mutex<HoverState> = Mutex::new(HoverState {
-    on: None,
-    off: None,
-});
+pub(crate) static HOVER: Mutex<HoverState> = Mutex::new(HoverState { on: None });
 
 pub(crate) fn track_hover(el: Stateful<Div>, id: SharedString) -> Stateful<Div> {
     el.on_hover(move |hovered, window, _| note_hover(&id, *hovered, window))
@@ -35,24 +31,26 @@ fn hover_is_in(hover: &Mutex<HoverState>, id: &SharedString) -> bool {
         .unwrap_or_else(|e| e.into_inner())
         .on
         .as_ref()
-        .is_some_and(|(h, _)| h == id)
+        .is_some_and(|h| h == id)
 }
 
 /// Records that `id` is now hovered or not, for [`hover_fade`]: an element whose own hover
 /// listener does more calls it.
 pub(crate) fn note_hover(id: &SharedString, hovered: bool, window: &mut Window) {
     let mut state = HOVER.lock().unwrap_or_else(|e| e.into_inner());
-    let is_on = state.on.as_ref().is_some_and(|(h, _)| h == id);
-    if hovered && !is_on {
-        state.off = state.on.take();
-        let at = Instant::now();
-        state.on = Some((id.clone(), at));
-        glass_ui::note_hover_since(id, at);
+    let is_on = state.on.as_ref().is_some_and(|h| h == id);
+    let changed = if hovered && !is_on {
+        state.on = Some(id.clone());
+        true
     } else if !hovered && is_on {
-        state.off = Some((id.clone(), Instant::now()));
         state.on = None;
+        true
+    } else {
+        false
+    };
+    if changed {
+        window.refresh();
     }
-    window.refresh();
 }
 
 /// A layer under an element's content that fades `color` in while it is hovered. `bleed` lets
@@ -70,86 +68,18 @@ pub(crate) fn hover_layer(id: &SharedString, color: Hsla, radius: f32, bleed: f3
     hover_fade(id, layer, move |d, a| d.bg(color.opacity(color.a * a)))
 }
 
-/// The `layer` made while the element `id` (see [`track_hover`]) is hovered, eased in and out:
-/// `paint` draws it at a strength from 0 (not shown) to 1. An element not hovered draws nothing,
-/// so a long list costs no layers.
+/// The `layer` made while the element `id` (see [`track_hover`]) is hovered. An element not
+/// hovered draws nothing, so a long list costs no layers and hovers cost no animation frames.
 pub(crate) fn hover_fade(
     id: &SharedString,
     layer: impl FnOnce() -> Div,
     paint: impl Fn(Div, f32) -> Div + 'static,
 ) -> AnyElement {
-    hover_ease(id, layer, paint, horizon_theme::QUICK)
-}
-
-/// [`hover_fade`] on any motion: the spring for the site's moving parts, QUICK for colour.
-pub(crate) fn hover_ease(
-    id: &SharedString,
-    layer: impl FnOnce() -> Div,
-    paint: impl Fn(Div, f32) -> Div + 'static,
-    on: horizon_theme::Motion,
-) -> AnyElement {
-    let state = HOVER.lock().unwrap_or_else(|e| e.into_inner());
-    // Each transition gets its own animation id, from when it started, so it plays once.
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    let start = *START.get_or_init(Instant::now);
-    let key = |dir: &str, at: Instant| {
-        ElementId::named_usize(format!("{id}-{dir}"), (at - start).as_micros() as usize)
-    };
-    let ease = move || motion::eased(on);
-    if let Some((_, at)) = state.on.as_ref().filter(|(h, _)| h == id) {
-        return layer()
-            .with_animation(key("in", *at), ease(), paint)
-            .into_any_element();
+    if hover_is(id) {
+        paint(layer(), 1.).into_any_element()
+    } else {
+        div().absolute().into_any_element()
     }
-    if let Some((_, at)) = state
-        .off
-        .as_ref()
-        .filter(|(h, at)| h == id && at.elapsed() < on.duration())
-    {
-        return layer()
-            .with_animation(key("out", *at), ease(), move |d, t| paint(d, 1. - t))
-            .into_any_element();
-    }
-    // Not hovered: nothing to draw (out of the flow, so it takes no gap either).
-    div().absolute().into_any_element()
-}
-
-/// The element `el` itself — not a layer inside it — eased between its rest and hovered looks on
-/// the spring, as the site's cards lift: `paint` draws it at a strength from 0 (rest) to 1
-/// (hovered), and the change plays out in reverse when the pointer leaves. `el` is made
-/// `relative()`, so a `top` offset moves it without moving its neighbours.
-pub(crate) fn hover_move(
-    id: &SharedString,
-    el: Stateful<Div>,
-    paint: impl Fn(Stateful<Div>, f32) -> Stateful<Div> + 'static,
-) -> AnyElement {
-    let state = HOVER.lock().unwrap_or_else(|e| e.into_inner());
-    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-    let start = *START.get_or_init(Instant::now);
-    let key = |dir: &str, at: Instant| {
-        ElementId::named_usize(
-            format!("{id}-move-{dir}"),
-            (at - start).as_micros() as usize,
-        )
-    };
-    let spring = motion::eased(motion::SPRING);
-    if let Some((_, at)) = state.on.as_ref().filter(|(h, _)| h == id) {
-        return el
-            .relative()
-            .with_animation(key("in", *at), spring, paint)
-            .into_any_element();
-    }
-    if let Some((_, at)) = state
-        .off
-        .as_ref()
-        .filter(|(h, at)| h == id && at.elapsed() < motion::SPRING.duration())
-    {
-        return el
-            .relative()
-            .with_animation(key("out", *at), spring, move |d, t| paint(d, 1. - t))
-            .into_any_element();
-    }
-    el.into_any_element()
 }
 
 /// Text set in one step of the type scale: headings (heading, title, display) in the pixel face.
@@ -425,7 +355,7 @@ pub(crate) fn sync_system_clipboard(text: String) {
     });
 }
 
-/// An on/off switch: a square knob sliding in a sunk track that turns violet when on.
+/// An on/off switch: a square knob in a sunk track that turns violet when on.
 pub(crate) fn switch(id: impl Into<SharedString>, on: bool, t: &Theme) -> Stateful<Div> {
     keyboard(switch_face(id, on, t), t)
 }
@@ -453,6 +383,7 @@ pub(crate) fn switch_face(id: impl Into<SharedString>, on: bool, t: &Theme) -> S
             div()
                 .absolute()
                 .top(px(2.))
+                .left(px(if on { 22. } else { 2. }))
                 .size(px(16.))
                 .bg(knob)
                 .child(
@@ -463,11 +394,6 @@ pub(crate) fn switch_face(id: impl Into<SharedString>, on: bool, t: &Theme) -> S
                         .right_0()
                         .h(px(2.))
                         .bg(if on { t.face_lip } else { t.lip }),
-                )
-                .with_animation(
-                    ElementId::named_usize(id, on as usize),
-                    Animation::new(theme::MOVE).with_easing(ease_out_quint()),
-                    move |d, p| d.left(px(if on { 2. + 20. * p } else { 22. - 20. * p })),
                 ),
         )
 }
@@ -1006,26 +932,11 @@ pub(crate) fn progress_bar(fraction: Option<(f32, f32)>, t: &Theme) -> Div {
                 .bg(glass_ui::white(horizon_theme::glass::fill::ACTIVE))
         });
     match fraction {
-        Some((from, to)) => {
-            let (from, to) = (from.clamp(0.02, 1.), to.clamp(0.02, 1.));
-            track.child(bar.left_0().with_animation(
-                ElementId::named_usize("bar", (to * 1000.) as usize),
-                Animation::new(theme::MOVE).with_easing(ease_out_quint()),
-                move |d, p| d.w(relative(from + (to - from) * p)),
-            ))
+        Some((_, to)) => {
+            let to = to.clamp(0.02, 1.);
+            track.child(bar.left_0().w(relative(to)))
         }
-        // Reduced motion holds the shuttle still where it can be seen (GPUI freezes a repeating
-        // animation at its start, off the track).
-        None if motion::still() => track.child(bar.left(relative(0.35)).w(relative(0.3))),
-        None => track.child(
-            bar.w(relative(0.3)).with_animation(
-                "shuttle",
-                Animation::new(Duration::from_millis(1600))
-                    .repeat()
-                    .with_easing(gpui::ease_in_out),
-                |d, p| d.left(relative(-0.3 + 1.3 * p)),
-            ),
-        ),
+        None => track.child(bar.left(relative(0.35)).w(relative(0.3))),
     }
 }
 
@@ -1077,8 +988,7 @@ mod tests {
         let id: SharedString = "poisoned-hover-probe".into();
         let other: SharedString = "not-hovered".into();
         let hover = std::sync::Mutex::new(HoverState {
-            on: Some((id.clone(), Instant::now())),
-            off: None,
+            on: Some(id.clone()),
         });
         assert!(hover_is_in(&hover, &id));
         poison_lock(&hover);

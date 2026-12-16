@@ -1,6 +1,6 @@
-//! The launcher look's part of `settings.json`: the accent kept per theme, the effects and reduced
-//! motion, each dropped alone when it isn't one, and an old light appearance moved to the Taiga
-//! theme.
+//! The launcher look's part of `settings.json`: the accent kept per theme and reduced motion, each
+//! dropped alone when it isn't one, an old light appearance moved to the Taiga theme, and the old
+//! effects flags ignored.
 use super::{Appearance, Settings};
 use serde_json::{Map, Value};
 
@@ -15,14 +15,8 @@ pub(super) fn tidy(fields: &mut Map<String, Value>) {
         }
         None => {}
     }
-    // Effects keep their flags that are true or false; one that isn't stays on.
-    match fields.get_mut("effects") {
-        Some(Value::Object(flags)) => flags.retain(|_, v| v.is_boolean()),
-        Some(_) => {
-            fields.remove("effects");
-        }
-        None => {}
-    }
+    // The old effects flags are gone; saved files carrying them lose only those keys.
+    fields.remove("effects");
     if fields
         .get("reduce_motion")
         .is_some_and(|v| !v.is_boolean() && !v.is_null())
@@ -65,15 +59,12 @@ mod tests {
     }
 
     #[test]
-    fn effects_keep_their_good_flags_and_a_bad_effects_loses_nothing_else() {
-        let s =
-            Settings::parse(r#"{"effects": {"glow": false, "sheen": "no"}, "game_args": "--x"}"#);
-        assert_eq!(s.game_args, "--x");
-        assert!(!s.effects.glow && s.effects.gradients && s.effects.sheen);
-        let s = Settings::parse(r#"{"effects": 3, "game_args": "--x"}"#);
-        assert_eq!(
-            (s.game_args.as_str(), s.effects),
-            ("--x", crate::effects::Effects::ALL)
-        );
+    fn old_effects_flags_are_ignored_without_losing_the_rest() {
+        for effects in [r#"{"glow": false, "sheen": "no"}"#, "3"] {
+            let s = Settings::parse(&format!(r#"{{"effects": {effects}, "game_args": "--x"}}"#));
+            assert_eq!(s.game_args, "--x");
+            let saved = serde_json::to_string(&s).unwrap();
+            assert!(!saved.contains("\"effects\""));
+        }
     }
 }

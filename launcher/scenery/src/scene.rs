@@ -55,6 +55,9 @@ const WIDE_SUN: (f64, f64, f64) = (0.72, 1.1, 0.1);
 /// cutting the idle cost of a focused launcher roughly in half (the website's 31 ms is for a
 /// browser tab that can be left behind).
 const TICK: Duration = Duration::from_millis(66);
+/// While the pointer eases the panorama, the scene steps at display speed; ambient motion stays
+/// on [`TICK`]. One timer loop drives both, so mouse events never also redraw the scene.
+const POINTER_TICK: Duration = Duration::from_millis(16);
 /// How long the scene keeps moving after the window loses focus.
 const UNFOCUSED: Duration = Duration::from_secs(10);
 
@@ -921,9 +924,9 @@ impl Scene {
             f64::from(f32::from(at.x)) / w * 2. - 1.,
             f64::from(f32::from(at.y)) / h * 2. - 1.,
         );
-        // The 31 ms timer already draws the new target; a frame per mouse event only restarts
-        // a scene that stopped (unfocused for over 10 s), which performance mode skips.
-        if !self.fast || !self.waking {
+        // One frame loop draws the new target: mouse events only steer it, and start it again
+        // when it has stopped (unfocused for over 10 s).
+        if !self.waking {
             cx.notify();
         }
     }
@@ -1037,7 +1040,9 @@ impl Render for Scene {
         self.view.1 += (self.target.1 - self.view.1) * ease;
         let time = self.clock.at(now).as_secs_f64();
         if run {
-            self.wake(TICK, cx);
+            let easing = (self.target.0 - self.view.0).abs() > 0.002
+                || (self.target.1 - self.view.1).abs() > 0.002;
+            self.wake(if easing { POINTER_TICK } else { TICK }, cx);
         }
 
         let baked = self.baked.as_ref().expect("baked above");

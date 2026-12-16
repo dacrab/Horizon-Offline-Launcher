@@ -65,24 +65,14 @@ pub fn keep_clear(w: f32, h: f32, home: bool) -> rain::Keep {
     ])
 }
 
-/// How the rail opens and shuts: quick, settling from a little past its width.
-const RAIL_MOTION: horizon_theme::Motion = horizon_theme::Motion {
-    name: "rail",
-    ms: 320,
-    curve: [0.22, 0.9, 0.3, 1.08],
-};
 /// Discord's own blurple, in every theme, and under the pointer.
 const DISCORD: u32 = 0x5865F2;
 const DISCORD_HOVER: u32 = 0x4752C4;
 
-/// The rail's state: whether the pointer is on it, and where its last opening or shutting began.
+/// The rail's state: whether the pointer is on it.
 #[derive(Default)]
 pub struct Rail {
     pub hovered: bool,
-    open: bool,
-    since: Option<Instant>,
-    from: f32,
-    at: f32,
     /// The instance list's scroll, for the cue that more rows sit below.
     list: gpui::ScrollHandle,
     /// The web links shown in full while the instance list overflows (they fold into one row).
@@ -90,34 +80,13 @@ pub struct Rail {
 }
 
 impl Rail {
-    /// How far open the rail is, 0 to 1 (a little past 1 as it settles). `pinned`: something it
-    /// opened is still open (a row's menu), so it stays open without the pointer. Frames are asked
-    /// for only while it moves; under reduced motion it jumps.
-    pub fn progress(&mut self, window: &mut Window, pinned: bool) -> f32 {
+    /// Whether the rail is open: while the pointer is on it or something it opened is still open
+    /// (`pinned`, a row's menu). The rail switches at once, so its width never animates layout.
+    pub fn open(&self, pinned: bool) -> bool {
         // `HORIZON_LAUNCHER_RAIL_OPEN=1` holds it open, for screenshots.
         static HELD: std::sync::LazyLock<bool> =
             std::sync::LazyLock::new(|| std::env::var_os("HORIZON_LAUNCHER_RAIL_OPEN").is_some());
-        let want = self.hovered || pinned || *HELD;
-        if want != self.open {
-            self.open = want;
-            self.from = self.at;
-            self.since = Some(Instant::now());
-        }
-        let to = if want { 1. } else { 0. };
-        let t = match self.since {
-            Some(since) if !crate::motion::still() => {
-                since.elapsed().as_secs_f32() / RAIL_MOTION.secs()
-            }
-            _ => 1.,
-        };
-        if t >= 1. {
-            self.since = None;
-            self.at = to;
-            return to;
-        }
-        self.at = self.from + (to - self.from) * RAIL_MOTION.ease(t);
-        window.request_animation_frame();
-        self.at
+        self.hovered || pinned || *HELD
     }
 }
 
@@ -288,7 +257,7 @@ impl Launcher {
             div().flex().flex_col().gap(px(4.))
         };
         let mut group_key: Option<String> = None;
-        for (order, i) in self.instances.list.clone().into_iter().enumerate() {
+        for i in self.instances.list.clone() {
             let key = i.group.as_deref().map(str::to_lowercase);
             if key != group_key {
                 list = flush(list, &mut out);
@@ -374,9 +343,7 @@ impl Launcher {
                         },
                     )),
                 );
-            list = list.child(crate::motion::enter(
-                ElementId::named_usize(format!("side-enter-{}", i.id), 0),
-                order,
+            list = list.child(
                 div()
                     .relative()
                     .child(measure(&self.row_menu.rows, i.id.clone()))
@@ -429,7 +396,7 @@ impl Launcher {
                         ),
                     )
                     .when(open, |d| d.child(more)),
-            ));
+            );
         }
         out.push(list.into_any_element());
         out
@@ -448,10 +415,10 @@ impl Launcher {
         let soft = self.look.accent_soft;
         self.load_packs();
         let pinned = self.row_menu.open.is_some();
-        let p = self.rail.progress(window, pinned);
-        let open = p > 0.5;
-        // Names and lines fade in over the second half of the opening, as the width arrives.
-        let label = ((p - 0.35) / 0.65).clamp(0., 1.);
+        let open = self.rail.open(pinned);
+        let p = if open { 1. } else { 0. };
+        // Names and lines show in full while the rail is open.
+        let label = p;
         let fade = move |d: Div| d.min_w_0().overflow_hidden().opacity(label);
 
         // A rail button: an icon, its name beside it once the rail opens.
@@ -871,8 +838,10 @@ impl Launcher {
             .when(p > 0.02, |d| d.shadow_lg())
             .occlude()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                this.rail.hovered = *hovered;
-                cx.notify();
+                if this.rail.hovered != *hovered {
+                    this.rail.hovered = *hovered;
+                    cx.notify();
+                }
             }))
             .child(add)
             .child(list.relative())
@@ -1019,8 +988,7 @@ impl Launcher {
                 })),
             );
         }
-        let performance = self.settings.performance();
-        let strip = self.nav_strip.render(tabs, &t, performance, window);
+        let strip = self.nav_strip.render(tabs, &t, window);
 
         let (name, how) = self.who_plays();
         let face = self.accounts.player().map(|w| w.uuid());

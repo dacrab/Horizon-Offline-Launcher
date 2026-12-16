@@ -3,6 +3,22 @@
 Player-facing changes to this offline launcher fork. Each release's GitHub body is the section
 for its version below; the `offline-launcher-release` workflow takes it from here.
 
+## Unreleased
+
+A quiet pass over the launcher's look and motion: the sunset scene and frosted plates stay, the
+chrome stops shouting and interactions answer at once.
+
+### Launcher
+
+- Glow, gradients, the hover sheen, card lift and springy slides are gone; primary controls use
+  one flat accent, selected pages a stable underline, and cards a hairline hover.
+- Hover, switches, pills, menus, page switches and the sidebar rail switch at once instead of
+  re-rendering the whole launcher for each animation frame; the looping progress shuttle is gone.
+- Shadows are quieter, radii are tighter (8 px controls, 16 px panels, 20 px dialogs), and the
+  old glow/gradients/sheen toggles and first-run "Fewer effects" step are removed.
+- The sunset scene drives its pointer easing and ambient motion on one frame timer, so mouse
+  events no longer draw duplicate frames; inactive backgrounds receive no pointer updates.
+
 ## 0.2.4 — 2026-12-16
 
 An audit of the launcher's own code found several ways a bad file, a hostile download or a

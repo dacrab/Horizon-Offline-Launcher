@@ -110,21 +110,9 @@ impl Launcher {
             .flex_col()
             .min_w_0()
             .pt(px(64. - crate::glass::CONTENT_INSET))
-            .child(motion::enter(
-                ElementId::named_usize("home-title", self.switches),
-                1,
-                self.home_title(cx),
-            ))
-            .child(motion::enter(
-                ElementId::named_usize("home-status", self.switches),
-                2,
-                self.played_text(cx),
-            ))
-            .child(motion::enter(
-                ElementId::named_usize("home-actions", self.switches),
-                3,
-                actions,
-            ))
+            .child(self.home_title(cx))
+            .child(self.played_text(cx))
+            .child(actions)
             .children(self.prepare_notice(cx).map(|notice| notice.mt(px(12.))))
             .children(
                 self.client_error
@@ -134,9 +122,9 @@ impl Launcher {
     }
 
     /// The edition switch over the rail, in the top bar where Horizon's mark was: Horizon's mark
-    /// and the grass block on a segmented control whose lit pill slides to the selected
-    /// instance's edition. An instance's edition is chosen when it is made, so the other side
-    /// goes to an instance of that edition ([`Self::switch_edition`]).
+    /// and the grass block on a segmented control whose lit pill marks the selected instance's
+    /// edition. An instance's edition is chosen when it is made, so the other side goes to an
+    /// instance of that edition ([`Self::switch_edition`]).
     pub(super) fn edition_switch(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         const ID: &str = "edition-switch";
         let java = self.selected_instance().is_some_and(|i| i.java.is_some());
@@ -200,7 +188,7 @@ impl Launcher {
             };
             seg = seg.child(crate::keyboard(d, &self.theme));
         }
-        let pill = ui::sliding_pill(ID, usize::from(java), || {
+        let pill = ui::active_pill(ID, usize::from(java), || {
             div()
                 .absolute()
                 .top(px(3.))
@@ -628,11 +616,7 @@ impl Launcher {
                 .font_family(horizon_theme::glass::FONT)
                 .text_size(px(18.))
                 .font_weight(FontWeight::SEMIBOLD)
-                // The glyph leans into the press while the pointer is on Play.
-                .child(
-                    ui::icon(icon, 20., glyph)
-                        .group_hover("play-glyph", |s| s.ml(px(3.)).mr(px(-3.))),
-                )
+                .child(ui::icon(icon, 20., glyph))
                 .child(label)
         };
         let busy_none = busy.is_none();
@@ -796,78 +780,21 @@ impl Launcher {
                     }
                     (None, PlayPress::Nothing) => main.opacity(0.5).cursor_default(),
                 };
-                // The gradient's far end leans away from the label's ink (deeper under white
-                // ink, lighter under dark ink), so the label and the menu dots on that end
-                // keep their contrast across the whole button.
-                let (accent_hex, ink) = (self.look.accent, self.look.on_accent);
-                let far = if horizon_theme::contrast(ink, 0x000000)
-                    > horizon_theme::contrast(ink, 0xffffff)
-                {
-                    horizon_theme::glass::mix_oklab(accent_hex, 0x000000, 0.75)
-                } else {
-                    ui::accent2()
-                };
-                base.bg(ui::grad(135., accent, ui::color(far)))
+                base.bg(accent)
                     .border_color(white(0.16))
-                    .shadow(ui::glows(vec![
-                        // The site's primary: a light line along the top edge, a glow under it.
-                        gpui::BoxShadow {
-                            color: white(0.22),
-                            offset: gpui::point(px(0.), px(1.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(0.),
-                            inset: true,
-                        },
-                        gpui::BoxShadow {
-                            color: accent.opacity(0.7),
-                            offset: gpui::point(px(0.), px(6.)),
-                            blur_radius: px(22.),
-                            spread_radius: px(-8.),
-                            inset: false,
-                        },
-                    ]))
                     .text_color(on_accent)
                     .child(keyboard_home_inside(
                         main.rounded(px(radius::LARGE)),
                         on_accent,
                     ))
-                    .child(ui::sheen(&SharedString::from("play")))
             }
         };
-        // Ready to play: the accent's glow comes up under the pointer, a press dims it.
+        // Ready to play: the border brightens under the pointer, a press dims the control.
         let primary = !any_game_active && busy_none;
-        let soft = ui::color(self.look.accent_soft);
-        let group = group
-            .id("play-group")
-            .group("play-glyph")
-            .when(primary, |d| {
-                d.hover(move |s| {
-                    s.border_color(white(0.34)).shadow(ui::glows(vec![
-                        gpui::BoxShadow {
-                            color: white(0.28),
-                            offset: gpui::point(px(0.), px(1.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(0.),
-                            inset: true,
-                        },
-                        gpui::BoxShadow {
-                            color: accent.opacity(0.95),
-                            offset: gpui::point(px(0.), px(12.)),
-                            blur_radius: px(34.),
-                            spread_radius: px(-8.),
-                            inset: false,
-                        },
-                        gpui::BoxShadow {
-                            color: soft.opacity(0.5),
-                            offset: gpui::point(px(0.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(1.),
-                            inset: false,
-                        },
-                    ]))
-                })
-                .active(|s| s.opacity(0.92).shadow(Vec::new()))
-            });
+        let group = group.id("play-group").when(primary, |d| {
+            d.hover(|s| s.border_color(white(0.3)))
+                .active(|s| s.opacity(0.92))
+        });
         // Play and its menu are each pressed on their own, so each takes the focus; the group,
         // which presses nothing, doesn't.
         let more = keyboard(more, &t);

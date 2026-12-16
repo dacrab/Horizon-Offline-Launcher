@@ -421,7 +421,7 @@ mod windows {
         let close = matches!(control, Control::Close);
         let rest = white(0.65);
         let hover = if close { gpui::white() } else { white(1.) };
-        // The eased hover layer: the close button goes red, the others take the glass fill and edge.
+        // The hover layer: the close button goes red, the others take the glass fill and edge.
         let layer = if close {
             crate::hover_fade(
                 &id,

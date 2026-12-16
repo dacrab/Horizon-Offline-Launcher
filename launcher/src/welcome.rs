@@ -1,7 +1,7 @@
 //! The first-run welcome: before the data question, the player picks how the launcher looks:
-//! theme, accent, each flourish (glow, gradients, the hover shine), motion and the "I'm playing"
-//! ping (pinned above Continue, with what it sends one click away). The rows are Settings' own,
-//! so a choice made here is the same one Settings shows later.
+//! theme, accent, motion and the "I'm playing" ping (pinned above Continue, with what it sends one
+//! click away). The rows are Settings' own, so a choice made here is the same one Settings shows
+//! later.
 use super::*;
 use crate::glass_ui::{self as ui, white};
 use horizon_theme::glass::{ink, radius};
@@ -28,7 +28,6 @@ impl Launcher {
         let (rows, ping) = ui::flat_rows(|| {
             let mut rows = vec![self.launcher_theme_row(cx), self.glass_accent_row(cx)];
             rows.push(self.motion_row(cx));
-            rows.extend(self.effects_rows(cx));
             // Not in the scrolling list: it stays in view above Continue.
             let detail = div()
                 .flex()
@@ -155,19 +154,6 @@ impl Launcher {
                                 &((p.clamp(0., 1.) * 100.).round() as u32).to_string(),
                             )],
                         ))
-                    }))
-                    .child(
-                        ui::text(12., FontWeight::NORMAL, ink::BODY)
-                            .child(tr("Fewer effects turns off glow, gradients and shine.")),
-                    ),
-            )
-            .child(
-                button("welcome-calm", "Fewer effects", Kind::Secondary, &t)
-                    .tooltip(ui::tip(tr("Turns off glow, gradients and shine")))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.settings.effects = horizon_launcher::effects::Effects::CALM;
-                        this.save_settings();
-                        cx.notify();
                     })),
             )
             .child(

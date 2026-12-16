@@ -6,7 +6,6 @@ use gpui::{rgb, Hsla, WindowAppearance};
 use horizon_launcher::backend::{Appearance, Settings};
 use horizon_launcher::themes::{self, Accent};
 use horizon_theme as tokens;
-use std::time::Duration;
 
 pub use tokens::night::{self, Night};
 pub use tokens::{Step, CAPTION, DISPLAY, HEADING, LABEL, MICRO, TITLE, UI};
@@ -30,9 +29,6 @@ pub const CONTROL: f32 = 34.;
 pub const TOPBAR: f32 = 56.;
 pub const SIDEBAR: f32 = 248.;
 pub const PAGE_GUTTER: f32 = 32.;
-
-/// Motion: short and eased out, never bouncy.
-pub const MOVE: Duration = tokens::MOVE.duration();
 
 #[derive(Clone, Copy)]
 pub struct Theme {

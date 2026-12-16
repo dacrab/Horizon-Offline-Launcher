@@ -21,7 +21,6 @@ impl Render for Launcher {
         glass::set_light(!self.theme.dark);
         self.look = self.theme.look;
         glass_ui::set_look(self.look);
-        glass_ui::set_effects(self.settings.effects);
         glass::set_look(self.look);
         // The mockup tints the scene with any accent but its violet.
         let tint = (self.theme.dark && self.look.accent != horizon_theme::glass::ACCENT)
@@ -77,18 +76,8 @@ impl Render for Launcher {
         self.pictures.free_retired(window);
         self.wardrobe_marks.free_replaced(window);
         self.shop.free_replaced(window);
-        // The new page fades in and rises a few pixels, as the website's tabs do (`hzl-pop`).
-        let content = div()
-            .relative()
-            .w_full()
-            // Let the page shrink inside the padded flex row so long notices can wrap.
-            .min_w_0()
-            .child(content)
-            .with_animation(
-                ElementId::named_usize("page", self.switches),
-                motion::eased(motion::PAGE),
-                |d, p| d.opacity(p).top(px(motion::PAGE_RISE * (1. - p))),
-            );
+        // Let the page shrink inside the padded flex row so long notices can wrap.
+        let content = div().relative().w_full().min_w_0().child(content);
         if window.focused(cx).is_none() {
             window.focus(&self.root_focus, cx);
         }
@@ -268,9 +257,14 @@ impl Render for Launcher {
             .capture_any_mouse_down(|_, _, _| KEYBOARD.store(false, Ordering::Relaxed))
             .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
                 let size = window.viewport_size();
-                this.scene
-                    .update(cx, |scene, cx| scene.point(ev.position, size, cx));
-                this.rain.update(cx, |rain, cx| rain.poke(cx));
+                let performance = this.settings.performance();
+                if this.theme.glass && this.theme.dark && this.theme.scene {
+                    this.scene
+                        .update(cx, |scene, cx| scene.point(ev.position, size, cx));
+                }
+                if this.theme.dark && this.theme.edge.is_some() && !performance {
+                    this.rain.update(cx, |rain, cx| rain.poke(cx));
+                }
             }))
             .relative()
             .flex()

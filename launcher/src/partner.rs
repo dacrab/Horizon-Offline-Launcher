@@ -47,8 +47,8 @@ static BANNER: LazyLock<Arc<Image>> = LazyLock::new(|| {
     ))
 });
 
-/// The banner `width` logical pixels wide, under its label. Hovering lifts it a little and turns the
-/// label to ink. The narrowest window (960) leaves the page 648 pixels, so the Servers one always fits.
+/// The banner `width` logical pixels wide, under its label. Hovering turns the label to ink. The
+/// narrowest window (960) leaves the page 648 pixels, so the Servers one always fits.
 pub fn banner(id: &'static str, width: f32, t: &Theme) -> Stateful<Div> {
     let t = *t;
     let el = div()
@@ -66,7 +66,7 @@ pub fn banner(id: &'static str, width: f32, t: &Theme) -> Stateful<Div> {
                 .child(horizon_launcher::i18n::tr("PARTNER")),
         )
         .child(
-            div().relative().group_hover(id, |s| s.top(px(-2.))).child(
+            div().relative().child(
                 img(BANNER.clone())
                     .w(px(width))
                     .h(px(width * HEIGHT / WIDTH)),
@@ -77,7 +77,7 @@ pub fn banner(id: &'static str, width: f32, t: &Theme) -> Stateful<Div> {
 }
 
 /// The banner alone, `width` logical pixels wide, for a card that says "Partner" itself (the
-/// glass Servers page). Hovering lifts it a little.
+/// glass Servers page).
 pub fn banner_image(id: &'static str, width: f32, t: &Theme) -> Stateful<Div> {
     let el = div()
         .id(id)
@@ -85,7 +85,7 @@ pub fn banner_image(id: &'static str, width: f32, t: &Theme) -> Stateful<Div> {
         .w(px(width))
         .cursor_pointer()
         .child(
-            div().relative().group_hover(id, |s| s.top(px(-2.))).child(
+            div().relative().child(
                 img(BANNER.clone())
                     .w(px(width))
                     .h(px(width * HEIGHT / WIDTH)),
@@ -190,7 +190,7 @@ fn rgba(hex: u32, alpha: f32) -> Rgba {
 /// Sculk's card for the sidebar, `width` logical pixels wide: its characters standing out of the top,
 /// then its name, the headline, a line, a "Get my server" button and the promo code, all drawn by
 /// the launcher so they stay sharp and follow its language. `compact` puts the characters beside a
-/// shorter text, for windows too short for the tall card. Hovering lifts it a little.
+/// shorter text, for windows too short for the tall card.
 pub fn card(id: &'static str, width: f32, compact: bool, t: &Theme) -> Stateful<Div> {
     let t = *t;
     let label = crate::text(crate::theme::MICRO)
@@ -203,8 +203,7 @@ pub fn card(id: &'static str, width: f32, compact: bool, t: &Theme) -> Stateful<
         .flex_none()
         .w(px(width))
         .bg(rgb(CARD))
-        .rounded(px(if t.glass { 10. } else { 0. }))
-        .group_hover(id, |s| s.top(px(-2.)));
+        .rounded(px(if t.glass { 10. } else { 0. }));
     let logo = |height: f32| {
         img(LOGO.clone())
             .flex_none()
