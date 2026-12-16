@@ -1,17 +1,30 @@
-name: Offline launcher release
+name: offline-launcher-release
 # Fork-local, unsigned release of just the two distributable launcher files: the Linux AppImage
 # (packaging/linux/appimage.sh) and the Windows per-user setup exe (the launcher binary under the
 # setup's name, launcher/src/installer.rs). Upstream's signed multi-platform releases stay in
-# launcher.yml; this workflow is the manual way to cut an offline-accounts build from this fork:
+# launcher.yml. This is the "Horizon Offline Accounts" release path:
+#
+# Pushes to offline-accounts build and publish automatically when launcher/Cargo.toml names a
+# version with no offline-v<version> release yet. To release, bump that version and CHANGELOG.md.
+# Pushes with an already released version skip the build. Run it by hand for an unreleased version
+# or a prerelease:
 #
 #   gh workflow run offline-launcher-release --ref offline-accounts
-#   gh workflow run offline-launcher-release --ref offline-accounts -f tag=offline-v0.2.0 -f prerelease=true
+#   gh workflow run offline-launcher-release --ref offline-accounts -f prerelease=true
 #
 # Unsigned on purpose: this fork has no release signing key, so the published SHA256SUMS is a plain
 # checksum list, not a signature. The version is built in (HORIZON_LAUNCHER_VERSION) so the
 # AppImage's own version check and the binary agree.
 
 on:
+  push:
+    branches: [offline-accounts]
+    paths:
+      - ".github/workflows/offline-launcher-release.yml"
+      - "CHANGELOG.md"
+      - "crates/horizon-theme/**"
+      - "launcher/**"
+      - "packaging/**"
   workflow_dispatch:
     inputs:
       tag:
@@ -25,7 +38,7 @@ on:
       prerelease:
         description: Mark the GitHub release as a prerelease
         type: boolean
-        default: true
+        default: false
 
 permissions:
   contents: read
@@ -45,11 +58,16 @@ jobs:
     outputs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
+      release: ${{ steps.meta.outputs.release }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - id: meta
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           INPUT_TAG: ${{ inputs.tag }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
@@ -61,11 +79,23 @@ jobs:
             echo "::error::tag $tag does not name launcher $version (expected offline-v$version)"
             exit 1
           fi
-          { echo "version=$version"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
-          echo "Releasing launcher $version as $tag"
+          # Pushing to offline-accounts is cheap when this version is already out: skip the build.
+          release=true
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1 \
+            || git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+              echo "::error::release $tag already exists; bump launcher/Cargo.toml to release a new version" >&2
+              exit 1
+            fi
+            echo "::notice::$tag is already released; bump launcher/Cargo.toml to publish a new version"
+            release=false
+          fi
+          { echo "version=$version"; echo "tag=$tag"; echo "release=$release"; } >> "$GITHUB_OUTPUT"
+          echo "Releasing launcher $version as $tag (release=$release)"
 
   linux-appimage:
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     # 22.04, not 24.04: packaging/linux/appimage.sh promises a glibc 2.35 floor (Debian 12,
     # Ubuntu 22.04). A newer build machine raises it without the smoke test noticing.
     runs-on: ubuntu-22.04
@@ -111,6 +141,7 @@ jobs:
 
   windows-setup:
     needs: meta
+    if: needs.meta.outputs.release == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
     env:
@@ -159,6 +190,7 @@ jobs:
 
   publish:
     needs: [meta, linux-appimage, windows-setup]
+    if: needs.meta.outputs.release == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -168,6 +200,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       TAG: ${{ needs.meta.outputs.tag }}
       VERSION: ${{ needs.meta.outputs.version }}
+      TITLE: Horizon Offline Accounts v${{ needs.meta.outputs.version }}
       PRERELEASE: ${{ inputs.prerelease && '--prerelease' || '' }}
     steps:
       # The release body is the changelog's section for this version, not a list of commits.
@@ -189,11 +222,11 @@ jobs:
           ls -l
           if [ -s "$RUNNER_TEMP/notes.md" ]; then
             # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
-            gh release create "$TAG" --title "Offline launcher $TAG" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE \
+            gh release create "$TAG" --title "$TITLE" --target "$GITHUB_SHA" --notes-file "$RUNNER_TEMP/notes.md" $PRERELEASE \
               horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
           else
             echo "::warning::CHANGELOG.md has no section for $VERSION; using generated notes"
             # shellcheck disable=SC2086 # PRERELEASE is one flag or empty, by construction.
-            gh release create "$TAG" --title "Offline launcher $TAG" --generate-notes $PRERELEASE \
+            gh release create "$TAG" --title "$TITLE" --target "$GITHUB_SHA" --generate-notes $PRERELEASE \
               horizon-launcher-linux-x86_64.AppImage horizon-launcher-setup.exe SHA256SUMS
           fi

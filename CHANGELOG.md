@@ -1,9 +1,10 @@
 # Changelog
 
-Player-facing changes to this offline launcher fork. Each release's GitHub body is the section
-for its version below; the `offline-launcher-release` workflow takes it from here.
+Player-facing changes to Horizon Offline Accounts, an offline-account fork of Horizon. Each
+release's GitHub body is the section for its version below; the `offline-launcher-release` workflow
+takes it from here.
 
-## Unreleased
+## 0.2.5 — 2026-12-16
 
 A quiet pass over the launcher's look and motion: the sunset scene and frosted plates stay, the
 chrome stops shouting and interactions answer at once.
@@ -18,6 +19,14 @@ chrome stops shouting and interactions answer at once.
   old glow/gradients/sheen toggles and first-run "Fewer effects" step are removed.
 - The sunset scene drives its pointer easing and ambient motion on one frame timer, so mouse
   events no longer draw duplicate frames; inactive backgrounds receive no pointer updates.
+
+### Releases
+
+- Pushing a new launcher version to `offline-accounts` now builds and publishes the Linux AppImage
+  and Windows setup automatically as **Horizon Offline Accounts v<version>**; pushes with an
+  already released version skip the build.
+- Manual releases work with `gh workflow run offline-launcher-release`, default to a stable
+  release, and tag the commit they were built from.
 
 ## 0.2.4 — 2026-12-16
 

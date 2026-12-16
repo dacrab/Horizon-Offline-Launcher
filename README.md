@@ -1,16 +1,17 @@
-# Horizon — Offline Launcher fork
+# Horizon — Offline Accounts
 
 An **unofficial, personal fork** of [Horizon](https://github.com/horizon-rust/horizon), a
 Minecraft: Java Edition 26.3 client and server written in Rust.
 
-This fork exists for one purpose: offline accounts and an offline launcher. It is not
+This fork exists for one purpose: offline accounts in Horizon and its launcher. It is not
 affiliated with, endorsed by, or supported by the Horizon Team or playhorizon.dev.
 Do not report problems with this fork upstream, and do not download builds from this
 repository expecting official Horizon support.
 
 ## What is different here
 
-- Offline accounts and the offline launcher release flow (`offline-v*` releases).
+- Offline accounts and automatically published offline-account Horizon builds (`offline-v*`
+  releases).
 - CI runs on GitHub-hosted runners instead of the upstream Blacksmith and self-hosted pool.
 - Upstream's Nightly/game release, hosted parity, translation and governance automation is removed;
   fork builds are released unsigned through `offline-launcher-release.yml`.
@@ -65,7 +66,16 @@ python3 tools/pr_ready.py
 
 Only releases published on this repository's
 [Releases](https://github.com/dacrab/Horizon-Offline-Launcher/releases) page are from
-this fork. The `offline-v*` tags belong to the offline launcher.
+this fork. The `offline-v*` tags belong to the offline-account builds.
+
+Pushing a version bump to `launcher/Cargo.toml` and its `CHANGELOG.md` section on `offline-accounts`
+builds the Linux AppImage and Windows setup and publishes the release automatically as
+**Horizon Offline Accounts v<version>**; pushes with an already released version skip the build.
+To run the workflow by hand:
+
+```sh
+gh workflow run offline-launcher-release --ref offline-accounts
+```
 
 ## Licence and attribution
 

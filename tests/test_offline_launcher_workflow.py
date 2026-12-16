@@ -1,8 +1,10 @@
-"""The fork's offline launcher release workflow: manual-only, AppImage + setup exe, unsigned.
+"""The fork's offline launcher release workflow: automatic on a version bump plus manual dispatch,
+AppImage + setup exe, unsigned.
 
 offline-launcher-release.yml is this fork's own release path (upstream's signed releases stay in
-launcher.yml, pinned by tests/test_launcher_workflow.py). These checks keep its shape: dispatch
-only, the two packaging steps, and the write token only on the publishing job.
+launcher.yml, pinned by tests/test_launcher_workflow.py). These checks keep its shape: push and
+dispatch triggers, already-released versions skipped, the two packaging steps, and the write token
+only on the publishing job.
 """
 import sys
 import unittest
@@ -21,8 +23,28 @@ class OfflineLauncherWorkflow(unittest.TestCase):
         cls.text = WORKFLOW.read_text(encoding="utf-8")
         cls.doc = yaml.safe_load(cls.text)
 
-    def test_manual_dispatch_only(self):
-        self.assertEqual(list(self.doc[True].keys()), ["workflow_dispatch"])
+    def test_runs_on_version_bumps_and_manual_dispatch(self):
+        triggers = self.doc[True]
+        self.assertEqual(set(triggers), {"push", "workflow_dispatch"})
+        push = triggers["push"]
+        self.assertEqual(push["branches"], ["offline-accounts"])
+        self.assertIn("launcher/**", push["paths"])
+        self.assertIn("CHANGELOG.md", push["paths"])
+        self.assertIn(".github/workflows/offline-launcher-release.yml", push["paths"])
+        self.assertFalse(triggers["workflow_dispatch"]["inputs"]["prerelease"]["default"])
+
+    def test_workflow_name_matches_the_documented_command(self):
+        self.assertEqual(self.doc["name"], "offline-launcher-release")
+
+    def test_pushes_without_a_new_version_skip_the_build(self):
+        meta = "\n".join(str(step.get("run", "")) for step in self.doc["jobs"]["meta"]["steps"])
+        self.assertIn('gh release view "$tag"', meta)
+        self.assertIn("git ls-remote --exit-code --tags origin", meta)
+        self.assertIn("release=false", meta)
+        self.assertIn("release=true", meta)
+        self.assertIn('GITHUB_EVENT_NAME" = "workflow_dispatch"', meta)
+        outputs = self.doc["jobs"]["meta"]["outputs"]
+        self.assertEqual(outputs["release"], "${{ steps.meta.outputs.release }}")
 
     def test_jobs_and_their_order(self):
         jobs = self.doc["jobs"]
@@ -30,6 +52,8 @@ class OfflineLauncherWorkflow(unittest.TestCase):
         self.assertEqual(
             set(jobs["publish"]["needs"]), {"meta", "linux-appimage", "windows-setup"}
         )
+        for name in ("linux-appimage", "windows-setup", "publish"):
+            self.assertEqual(jobs[name]["if"], "needs.meta.outputs.release == 'true'", name)
 
     def test_only_the_publish_job_can_write(self):
         self.assertEqual(self.doc["permissions"]["contents"], "read")
@@ -83,6 +107,10 @@ class OfflineLauncherWorkflow(unittest.TestCase):
         self.assertIn('awk -v head="## $VERSION"', steps)
         self.assertIn("--notes-file", steps)
         self.assertIn("--generate-notes", steps)
+        self.assertEqual(
+            publish["env"]["TITLE"], "Horizon Offline Accounts v${{ needs.meta.outputs.version }}"
+        )
+        self.assertIn('--title "$TITLE" --target "$GITHUB_SHA"', steps)
 
 
 if __name__ == "__main__":
