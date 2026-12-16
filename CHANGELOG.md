@@ -3,7 +3,7 @@
 Player-facing changes to this offline launcher fork. Each release's GitHub body is the section
 for its version below; the `offline-launcher-release` workflow takes it from here.
 
-## Unreleased
+## 0.2.4 — 2026-12-16
 
 An audit of the launcher's own code found several ways a bad file, a hostile download or a
 stalled player could cost data. None of it changes gameplay.
@@ -33,6 +33,8 @@ stalled player could cost data. None of it changes gameplay.
 - The Console tab keeps its filtered lines and copied text between redraws instead of
   lowercasing every line each frame.
 - Only the newest 4 096 UI frame times are kept, not every frame of the session.
+- Offline accounts no longer appear twice under Settings → Account, the account menu ticks the
+  playing offline account, and the add form uses the launcher's glass styling.
 
 ### Worlds and servers
 
