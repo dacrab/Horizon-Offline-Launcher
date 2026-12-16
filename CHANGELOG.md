@@ -4,6 +4,25 @@ Player-facing changes to Horizon Offline Accounts, an offline-account fork of Ho
 release's GitHub body is the section for its version below; the `offline-launcher-release` workflow
 takes it from here.
 
+## 0.2.6 — 2026-12-17
+
+Synchronizes the fork with upstream Horizon and brings the launcher fixes from that merge.
+
+### Upstream sync
+
+- Rebased on upstream `main`, bringing the latest engine, rendering, gameplay, mod API and
+  launcher improvements while keeping offline accounts, Quiet Glass and the fork release flow.
+- Updated the fork's tests, translations and tooling to match the new upstream checks.
+
+### Launcher
+
+- Added upstream's version and Minecraft-version pickers, official SMP launch pill, and
+  crash recovery flow that can prepare resources and reshuffle the crash screen.
+- Added `--timings` and `--verbose` diagnostics for native builds and a scrubbed local launcher
+  log.
+- Updated the English source catalog and Chinese translations for the merged launcher strings.
+- Restored the tolerant settings parser, instance overflow protection and launcher test fixes.
+
 ## 0.2.5 — 2026-12-16
 
 A quiet pass over the launcher's look and motion: the sunset scene and frosted plates stay, the
